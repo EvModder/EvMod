@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.regex.Pattern;
 import net.evmodder.evmod.Main;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -22,6 +23,13 @@ public abstract class MapRelationUtils{
 	}
 	public static final int commonSuffixLen(String a, String b){
 		int i=0; while(a.length()-i > 0 && b.length()-i > 0 && a.codePointAt(a.length()-i-1) == b.codePointAt(b.length()-i-1)) ++i; return i;
+	}
+	/** Where the number starts in A1 notation, or -1 if the position is not a letter/number pair. */
+	public static int get2dPosCut(final String pos){
+		int cut = 0;
+		while(cut < pos.length() && pos.charAt(cut) >= 'A' && pos.charAt(cut) <= 'Z') ++cut;
+		if(cut == 0 || cut == pos.length()) return -1;
+		return pos.chars().skip(cut).allMatch(c -> c >= '0' && c <= '9') ? cut : -1;
 	}
 	private static final String normalizeCornerGlyphs(final String pos){
 		StringBuilder normalized = null;
@@ -47,7 +55,8 @@ public abstract class MapRelationUtils{
 		pos = Normalizer.normalize(pos, Normalizer.Form.NFKD).toUpperCase();
 		pos = normalizeCornerGlyphs(pos);
 		pos = pos.replaceAll("[^-\\p{IsAlphabetic}\\p{IsDigit}]+", " ").trim().replaceAll("\\s+", " ");
-		pos = pos.replaceAll("(?<=\\d)-(?=\\d)", " ");  // e.g., "5-4" == "5,4" == "5 4"
+		pos = switch(pos){case "NW" -> "TL"; case "NE" -> "TR"; case "SW" -> "BL"; case "SE" -> "BR"; default -> pos;};
+		pos = pos.replaceAll("(?<=[\\d\\p{L}])-(?=\\d)", " ");  // e.g., "5-4" == "5,4" == "5 4", "A-4" == "A 4"
 		pos = pos.replace("TOP", "T").replace("BOTTOM", "B").replace("LEFT", "L").replace("RIGHT", "R").replace("MIDDLE", "M");
 		pos = pos.replace("UP", "T").replace("DOWN", "B");
 		pos = pos.replace("FIRST", "0").replace("SECOND", "1").replace("ONE", "0").replace("TWO", "1");
@@ -95,15 +104,22 @@ public abstract class MapRelationUtils{
 		return score;  // Maximum score = 3*128 = 384
 	}
 
-	private static final String attribRegex = "(?:\\s*(?:by|-(?:\\s*by)?))";
-	private static final String posStrRegex = "(?:\\d+(?:[^0-9]+\\d+)?)|\\p{L}\\d+";
-	private static final String nameRegex = "(?:[\\s\\d]*[^\\s\\d]\\S*\\s*)";
-	private static final String nameSep = "(?:,|,?\\s*&|,?\\s*and)";
+	private static final String attribPrefixRegex = "(?:made|drawn|art|created|recreated|mapped|map)";
+	private static final String byAttribRegex = "(?:(?:"+attribPrefixRegex+")\\s+by|(?<!\\smade\\s)(?<!\\sdrawn\\s)(?<!\\sart\\s)"
+			+"(?<!\\screated\\s)(?<!\\srecreated\\s)(?<!\\smapped\\s)(?<!\\smap\\s)by)(?>:?)(?![\\p{L}\\p{N}_])";
+	private static final String attribRegex = "(?:(?<=\\s)(?:"+byAttribRegex+"|-(?:\\s*"+byAttribRegex+")?))";
+	private static final String posStrRegex = "(?:\\d+(?:[^0-9]+\\d+)?|\\p{L}\\d+|(?<!\\p{L})(?:TL|TR|BL|BR|ML|MR|MM|TM|BM|NW|NE|SW|SE|"
+			+"[┌┍┎┏╒╓╔╭⌈⌜⎡⸢┐┑┒┓╕╖╗╮⌉⌝⎤⸣└┕┖┗╘╙╚╰⌊⌞⎣⸤┘┙┚┛╛╜╝╯⌋⌟⎦⸥])(?!\\p{L}))";
+	private static final String nameRegex = "(?:\\s*(?>(?=[^\\s,&/]*[\\p{L}_])[^\\s,&/]+)\\s*)";  // Needs a letter: "- 4" is a position.
+	private static final String nameSep = "(?:,|,?\\s*&|,?\\s*and|/)";
 	private static final String nameListRegex = nameRegex+"(?:"+nameSep+nameRegex+")*";
+	private static final Pattern artistAfterPosPattern = Pattern.compile(
+			"^(.*?(?:"+posStrRegex+").*?)"+attribRegex+nameListRegex+"(.*)$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern artistBeforePosPattern = Pattern.compile(
+			"^(.*)"+attribRegex+nameListRegex+"(.*?(?:"+posStrRegex+").*)$", Pattern.CASE_INSENSITIVE);
 	public static final String removeByArtist(String name){
-		return name
-				.replaceAll("(?i)^(.*?(?:"+posStrRegex+").*?)"+attribRegex+nameListRegex+"(.*)$", "$1$2")
-				.replaceAll("(?i)^(.*)"+attribRegex+nameListRegex+"(.*?(?:"+posStrRegex+").*)$", "$1$2");
+		name = artistAfterPosPattern.matcher(name).replaceFirst("$1$2");
+		return artistBeforePosPattern.matcher(name).replaceFirst("$1$2").stripTrailing();
 	}
 
 	public static final boolean isMapArtWithCount(final ItemStack stack, final int count){

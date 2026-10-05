@@ -65,12 +65,12 @@ public final class MapHangListener{
 	private final PosData2D getPosData2D(final List<String> posStrs, final boolean isSideways){
 		assert posStrs.size() >= 2 : "PosData2D requires at least 2 related maps";
 		final boolean hasSpace = posStrs.stream().anyMatch(n -> n.indexOf(' ') != -1);
-		final boolean cutMid = !hasSpace && posStrs.stream().allMatch(n -> n.length() == 2);  // TODO: A9->A10 support
+		final boolean cutMid = !hasSpace && posStrs.stream().allMatch(n -> n.length() == 2 && n.charAt(0) != '-' || MapRelationUtils.get2dPosCut(n) != -1);
 		final boolean someSpace = hasSpace && posStrs.stream().anyMatch(n -> n.indexOf(' ') == -1);
 		final List<String> pos2s;
 		if(cutMid){
-			if(isSideways) pos2s = posStrs.stream().map(n -> n.substring(0, 1)).toList();
-			else pos2s = posStrs.stream().map(n -> n.substring(1)).toList();
+			if(isSideways) pos2s = posStrs.stream().map(n -> n.substring(0, n.length() == 2 ? 1 : MapRelationUtils.get2dPosCut(n))).toList();
+			else pos2s = posStrs.stream().map(n -> n.substring(n.length() == 2 ? 1 : MapRelationUtils.get2dPosCut(n))).toList();
 		}
 		else if(someSpace){
 			final int spaceIdx = !someSpace ? -1 : posStrs.stream().filter(n -> n.indexOf(' ') != -1).findAny().get().indexOf(' ');
@@ -89,7 +89,11 @@ public final class MapHangListener{
 			//pos2s = posStrs.stream();
 			return new PosData2D(isSideways, null, null);
 		}
-		Comparator<String> c = (a, b) -> a.matches("-?[1-9][0-9]*") && b.matches("-?[1-9][0-9]*") ? Integer.parseInt(a)-Integer.parseInt(b) : a.compareTo(b);
+		Comparator<String> c = (a, b) -> {
+			if(!Character.isDigit(a.charAt(a.length()-1)) || !Character.isDigit(b.charAt(b.length()-1))) return a.compareTo(b);
+			try{return Integer.compare(Integer.parseInt(a), Integer.parseInt(b));}
+			catch(NumberFormatException ignored){return a.compareTo(b);}
+		};
 		String min = pos2s.stream().min(c).get();
 		String max = pos2s.stream().max(c).get();
 		if(min.length() == 1 && !min.matches("[A01TL]")) min = null;
@@ -108,16 +112,22 @@ public final class MapHangListener{
 		if(posA.equals("9") && posB.equals("A")) return 3;  //hex?
 
 		final boolean sameLen = posA.length() == posB.length();
-		if(sameLen && posA.regionMatches(0, posB, 0, posA.length()-1) && (
+		if(sameLen && posA.charAt(0) != '-' && posA.regionMatches(0, posB, 0, posA.length()-1) && (
 				posA.codePointAt(posA.length()-1)+1 == posB.codePointAt(posB.length()-1)) ||
 				(posA.codePointAt(posA.length()-1) == '9' && posB.codePointAt(posB.length()-1) == 'A' && posA.length() > 1)  //49->4a
 		){
 			if(infoLogs) Main.LOGGER.info("MapRestock: confidence=5. c->c+1");
 			return 5;  // 4->5, E->F
 		}
-		if((sameLen || posA.length()+1 == posB.length()) && posA.matches("\\d{1,3}") && (""+(Integer.parseInt(posA)+1)).equals(posB)){
-			if(infoLogs) Main.LOGGER.info("MapRestock: i4. i->i+1");
-			return 4;  // 4->5, 9->10
+		if(posA.matches("-?\\d+") && posB.matches("-?\\d+")){
+			try{
+				final int a = Integer.parseInt(posA);
+				if(a != Integer.MAX_VALUE && a+1 == Integer.parseInt(posB)){
+					if(infoLogs) Main.LOGGER.info("MapRestock: i4. i->i+1");
+					return 4;  // 4->5, 9->10
+				}
+			}
+			catch(NumberFormatException ignored){}
 		}
 //		if(infoLogs) Main.LOGGER.info("MapRestock: confidence=0. A:"+posA+", B:"+posB);
 		return 0;
@@ -154,8 +164,12 @@ public final class MapHangListener{
 	}
 	private final Pos2DPair get2dPosStrs(String posA, String posB, boolean infoLogs){
 		int cutA, cutB, cutSpaceA, cutSpaceB;
-		if(posA.length() == posB.length() && posA.length() == 2){cutA = cutB = 1; cutSpaceA = cutSpaceB = 0;}
-		else{cutA = posA.indexOf(' '); cutB = posB.indexOf(' '); cutSpaceA = cutSpaceB = 1;}
+		cutA = posA.indexOf(' '); cutB = posB.indexOf(' '); cutSpaceA = cutSpaceB = 1;
+		if(cutA == -1 && cutB == -1){
+			if(posA.length() == 2 && posB.length() == 2 && posA.charAt(0) != '-' && posB.charAt(0) != '-') cutA = cutB = 1;
+			else{cutA = MapRelationUtils.get2dPosCut(posA); cutB = MapRelationUtils.get2dPosCut(posB);}
+			cutSpaceA = cutSpaceB = 0;
+		}
 		//assert (cutA==-1) == (cutB==-1);
 		if(cutA == -1 && cutB == -1) return null;
 		if((cutA == -1) != (cutB == -1)){

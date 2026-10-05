@@ -49,7 +49,7 @@ import net.evmodder.evmod.apis.MapRelationUtils;
 
 public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickListener{
 	private final int MANUAL_CLICK_WAIT_TIMEOUT = 60;
-	private final Pattern pOfSize = Pattern.compile("^\\s*(?:of|/)\\s*(\\d+).*$");
+	private final Pattern pOfSize = Pattern.compile("^\\s*(?:of|/)\\s*(0*[1-9]\\d*).*$");
 
 	private Direction dir;
 	private Level world;
@@ -149,8 +149,12 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 			);
 		}
 		int cutA, cutB, cutSpaceA, cutSpaceB;
-		if(posA.length() == posB.length() && posA.length() == 2){cutA = cutB = 1; cutSpaceA = cutSpaceB = 0;}
-		else{cutA = posA.indexOf(' '); cutB = posB.indexOf(' '); cutSpaceA = cutSpaceB = 1;}
+		cutA = posA.indexOf(' '); cutB = posB.indexOf(' '); cutSpaceA = cutSpaceB = 1;
+		if(cutA == -1 && cutB == -1){
+			if(posA.length() == 2 && posB.length() == 2 && posA.charAt(0) != '-' && posB.charAt(0) != '-') cutA = cutB = 1;
+			else{cutA = MapRelationUtils.get2dPosCut(posA); cutB = MapRelationUtils.get2dPosCut(posB);}
+			cutSpaceA = cutSpaceB = 0;
+		}
 		//assert (cutA==-1) == (cutB==-1);
 		if(cutA == -1 && cutB == -1) return null;
 		if((cutA == -1) != (cutB == -1)){
@@ -413,9 +417,9 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 
 //			Main.LOGGER.info("AutoPlaceMapArt: related maps in inv: "+(currentData.slots().size()-2));
 			final String nameWoArtist = MapRelationUtils.removeByArtist(currName);
-			final String suffixStr = nameWoArtist.substring(nameWoArtist.length()-data.suffixLen());
+			final String suffixStr = nameWoArtist.substring(nameWoArtist.length()-currentData.suffixLen());
 			Matcher m = pOfSize.matcher(suffixStr);
-			if(m.find()){
+			if(posStrIs1D(getPosStrFromItem(currStack)) && m.find()){
 				ofSize = Integer.parseInt(m.group(1));
 				Main.LOGGER.info("AutoPlaceMapArt: Detected 'X/SIZE' posStr format, SIZE="+ofSize);
 			}
