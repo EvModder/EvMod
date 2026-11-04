@@ -32,7 +32,8 @@ public final class ClickUtils{
 		HOTBAR_SWAP(ContainerInput.SWAP),
 		THROW(ContainerInput.THROW),
 		QUICK_CRAFT(ContainerInput.QUICK_CRAFT),
-		BUNDLE_SELECT(null);
+		BUNDLE_SELECT(null),
+		MENU_BUTTON(null);
 
 		ContainerInput action;
 		ActionType(ContainerInput a){action = a;}
@@ -260,6 +261,10 @@ public final class ClickUtils{
 						thisClickIsBotted = true;
 						if(click.action == ActionType.BUNDLE_SELECT){
 							client.player.connection.send(new ServerboundSelectBundleItemPacket(click.slot, click.button));
+						}
+						else if(click.action == ActionType.MENU_BUTTON){
+							addClick(true);  // Menu buttons bypass the container-input mixin's accounting.
+							client.gameMode.handleInventoryButtonClick(syncId, click.button);
 						}
 						else client.gameMode.handleContainerInput(syncId, click.slot, click.button, click.action.action, client.player);
 					}

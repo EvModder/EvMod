@@ -411,9 +411,9 @@
 	"evmod.config.hotkeys.name.ejectJunkItems": "ejectJunkItems",
 	"evmod.config.hotkeys.comment.ejectJunkItems": "Toss out inventory crap",
 	"evmod.config.hotkeys.name.craftingRestock": "craftingRestock",
-	"evmod.config.hotkeys.comment.craftingRestock": "Restocks a cached crafting recipe; hold craftingBulkModifier to craft repeatedly",
+	"evmod.config.hotkeys.comment.craftingRestock": "Restock a cached recipe;\nhold craftingBulkModifier to repeat.\nEnchanting requires a manually approved preview\nfor the same input; prefers the highest matching tier.",
 	"evmod.config.hotkeys.name.craftingRestockSmart": "craftingRestockSmart",
-	"evmod.config.hotkeys.comment.craftingRestockSmart": "Uses the newest cached recipe that can be restocked from the current inventory",
+	"evmod.config.hotkeys.comment.craftingRestockSmart": "Use the newest cached recipe your\ninventory can restock.\nKeeps 32 recipes per interface, 256 for grindstones,\nand 128 manually approved enchantments in memory.",
 	"evmod.config.hotkeys.name.craftingBulkModifier": "craftingBulkModifier",
 	"evmod.config.hotkeys.comment.craftingBulkModifier": "Hold while pressing craftingRestock to repeatedly restock and craft the selected recipe",
 

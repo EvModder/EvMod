@@ -34,6 +34,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.ItemCombinerMenu;
@@ -73,7 +74,7 @@ public final class KeybindCraftingRestock implements TickListener{
 			boolean craftAll, boolean dropOutput){
 		ItemStack keptResult(){return dropOutput ? ItemStack.EMPTY : result;}  // Dropped output needs no inventory space.
 	}
-	private static final int MAX_RECIPES_PER_MENU = 16;
+	private static final int MAX_RECIPES_PER_MENU = 32, MAX_GRINDSTONE_RECIPES = 256;
 	private static final class PendingCraft{
 		final CachedRecipe recipe;
 		final int containerId, initialStateId;
@@ -141,6 +142,7 @@ public final class KeybindCraftingRestock implements TickListener{
 			new HashMap<>();
 	private PendingCraft pendingCraft;
 	private PendingBulkRepeat pendingBulkRepeat;
+	private final EnchantingRestock enchanting = new EnchantingRestock();
 
 	public KeybindCraftingRestock(){TickListener.register(this);}
 
@@ -189,7 +191,8 @@ public final class KeybindCraftingRestock implements TickListener{
 		final ArrayDeque<CachedRecipe> history = recipeHistories.computeIfAbsent(recipe.menuClass, _->new ArrayDeque<>());
 		history.removeIf(older -> hasSameInputs(older, recipe));  // The newest operation on the same inputs supersedes older ones.
 		history.addFirst(recipe);
-		while(history.size() > MAX_RECIPES_PER_MENU) history.removeLast();
+		final int limit = recipe.menuClass == GrindstoneMenu.class ? MAX_GRINDSTONE_RECIPES : MAX_RECIPES_PER_MENU;
+		while(history.size() > limit) history.removeLast();
 	}
 	private static final int namingCost(String inputName, String resultName){return Objects.equals(inputName, resultName) ? 0 : 1;}
 	private static final boolean isAnvilRename(CachedRecipe recipe){return recipe.ingredients.get(AnvilMenu.ADDITIONAL_SLOT).stack.isEmpty();}
@@ -218,9 +221,8 @@ public final class KeybindCraftingRestock implements TickListener{
 
 	// Accessed by: MixinMultiPlayerGameModeCrafting
 	@SuppressWarnings("unused") private final void checkIfCraftAction(AbstractContainerMenu menu, int slot, int button, ContainerInput action, boolean automated){
-		if(!automated){pendingCraft = null; pendingBulkRepeat = null;}
-		// Automation repeats an approved recipe; it must never approve an accidental output.
-		if(automated) return;
+		if(automated) return;  // Automation repeats an approved recipe; it must never approve an accidental output.
+		pendingCraft = null; pendingBulkRepeat = null; enchanting.cancel();
 		if(menu == null || !willCraftItem(action)) return;
 		final Layout layout = getLayout(menu);
 		if(layout == null || slot != layout.resultSlot || !menu.getSlot(slot).hasItem()) return;
@@ -244,7 +246,6 @@ public final class KeybindCraftingRestock implements TickListener{
 		final CachedRecipe flattened = flattenAnvilRename(recipe);
 		cacheRecipe(recipe);
 		if(flattened != null) cacheRecipe(flattened);  // Most recent; replaces an earlier operation on the same inputs.
-		pendingCraft = null;
 		Main.LOGGER.info("CraftRestock: Cached "+menu.getClass().getSimpleName()+" recipe");
 	}
 
@@ -750,11 +751,16 @@ public final class KeybindCraftingRestock implements TickListener{
 
 	public final void restockInputSlots(){
 		final Minecraft client = Minecraft.getInstance();
-		if(client.player == null || client.gameMode == null || ClickUtils.hasOngoingClicks()
-				|| pendingCraft != null || pendingBulkRepeat != null) return;
+		if(client.player == null || client.gameMode == null || ClickUtils.hasOngoingClicks()) return;
 		if(!(screen(client) instanceof AbstractContainerScreen<?> handledScreen)) return;
 		final AbstractContainerMenu menu = handledScreen.getMenu();
 		if(!menu.getCarried().isEmpty()) return;
+		if(menu instanceof EnchantmentMenu enchantmentMenu){
+			pendingCraft = null; pendingBulkRepeat = null;
+			enchanting.start(client, enchantmentMenu, Configs.Hotkeys.CRAFT_BULK_MODIFIER.getKeybind().isKeybindHeld());
+			return;
+		}
+		if(pendingCraft != null || pendingBulkRepeat != null) return;
 		final boolean bulk = Configs.Hotkeys.CRAFT_BULK_MODIFIER.getKeybind().isKeybindHeld();
 		final CachedRecipe recipe = selectRecipe(client, menu, bulk);
 		if(recipe == null) return;
@@ -775,6 +781,7 @@ public final class KeybindCraftingRestock implements TickListener{
 	}
 	// Accessed by: MixinClientPacketListenerCrafting
 	@SuppressWarnings("unused") private final void onServerSlotUpdate(int containerId, int stateId, int slot, ItemStack result){
+		enchanting.onSlotUpdate(containerId, slot, result);
 		final PendingCraft craft = pendingCraft;
 		if(craft != null && craft.requiresServerConfirmation && craft.containerId == containerId
 				&& craft.initialStateId != stateId && craft.recipe.resultSlot == slot
@@ -788,6 +795,7 @@ public final class KeybindCraftingRestock implements TickListener{
 		final PendingCraft craft = pendingCraft;
 		if(client.player == null) return;
 		final AbstractContainerMenu menu = client.player.containerMenu;
+		if(menu instanceof EnchantmentMenu) enchanting.onSlotUpdate(menu.containerId, 0, menu.getSlot(0).getItem());
 		if(craft != null && craft.requiresServerConfirmation && craft.recipe.menuClass == menu.getClass()
 				&& craft.containerId == menu.containerId && craft.initialStateId != menu.getStateId()
 				&& craft.recipe.resultSlot < menu.slots.size()
@@ -871,9 +879,13 @@ public final class KeybindCraftingRestock implements TickListener{
 	}
 
 	@Override public final void onTickEnd(Minecraft client){
+		enchanting.tick(client);
 		craftWhenReady(client);
 		repeatBulkWhenReady(client);
 	}
+
+	// Accessed by: MixinMultiPlayerGameModeCrafting
+	@SuppressWarnings("unused") private void onEnchantButton(int containerId, int button){enchanting.onButton(containerId, button);}
 
 	// The server skips slots the client predicted correctly, but always syncs a changed anvil cost (after any slot fixes).
 	// Cost reaching the recipe's level means the server computed the result; cost returning to 0 means it processed the take.
@@ -890,6 +902,7 @@ public final class KeybindCraftingRestock implements TickListener{
 
 	// Accessed by: MixinClientPacketListenerCrafting
 	@SuppressWarnings("unused") private void onContainerData(int containerId, int id){
+		enchanting.onData(containerId, id);
 		confirmAnvilCost(containerId);
 	}
 }
