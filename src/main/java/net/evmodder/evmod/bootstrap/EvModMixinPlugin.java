@@ -31,6 +31,7 @@ public final class EvModMixinPlugin implements IMixinConfigPlugin{
 			case "AccessorKeybindCraftingRestock" -> settings.enabled(Setting.CRAFTING);
 			case "AccessorUpdateContainerContents" -> settings.enabled(Setting.MAP_SCAN_CONTAINERS);
 			case "MixinWindow" -> settings.enabled(Setting.MAC_INSTANT_FULLSCREEN) && Platform.get() == Platform.MACOSX;
+			case "AccessorLocalPlayer" -> settings.enabled(Setting.TRAVEL);
 			case "AccessorMain" -> settings.any(Setting.DATABASE_EPEARL_OWNERS, Setting.CRAFTING, Setting.PLAYER_POSITION_SYNC, Setting.DATABASE_MAP_HISTORY);
 			case "AccessorMapGroupUtils", "MixinClientPacketListenerMaps" -> settings.usesMapPackets();
 			case "MixinUpdateInventoryContentsMapNames", "MixinUpdateContainerContentsMapNames", "MixinUpdateItemFrameContentsMapNames" -> settings.enabled(Setting.CMD_EXPORT_MAPNAMES);

@@ -11,11 +11,16 @@ import java.util.Comparator;
 import java.util.Queue;
 import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.Main;
+import net.evmodder.evmod.mixin.AccessorLocalPlayer;
 import net.evmodder.evmod.apis.ClickUtils;
 import net.evmodder.evmod.apis.ClickUtils.ActionType;
 import net.evmodder.evmod.apis.ClickUtils.InvAction;
+import net.evmodder.evmod.apis.PlayerUnload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
@@ -25,7 +30,7 @@ import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -60,8 +65,9 @@ import net.minecraft.world.inventory.InventoryMenu;
 
 public final class KeybindEbounceTravelHelper{
 	private boolean isEnabled;
-	private long enabledTs, targetY;
-	private final long ENABLE_DELAY = 1500l;
+	private boolean glideDetected;
+	private int targetY, stableTicks, nonFlyingTicks, mismatchY, mismatchTicks;
+	private double travelX, travelZ, lockHeadingX, lockHeadingZ, cruiseSpeed;
 	private Minecraft client;
 	private final KeybindEjectJunk ejectJunk;
 	private boolean inventoryFullWarned;
@@ -156,7 +162,7 @@ public final class KeybindEbounceTravelHelper{
 	}
 
 	private final double aheadDist = 0.9, placeRange=2;
-	private boolean fillHighwayHole(String useBlock){
+	private boolean fillHighwayHole(String useBlock, double headingX, double headingZ){
 		boolean holdingBlock = true;
 		Item mainHandItem = client.player.getMainHandItem().getItem();
 		Item offHandItem = client.player.getOffhandItem().getItem();
@@ -171,8 +177,7 @@ public final class KeybindEbounceTravelHelper{
 		Vec3 pos = client.player.position();
 		if(aheadDist != 0 && !client.level.getBlockState(client.player.blockPosition().below())
 				.getCollisionShape(client.level, client.player.blockPosition()).isEmpty()) {
-			Vec3 dir = Vec3.directionFromRotation(0, client.player.getYRot()).multiply(aheadDist, 0, aheadDist);
-			pos = pos.add(dir.x, 0, dir.z);
+			pos = pos.add(headingX*aheadDist, 0, headingZ*aheadDist);
 		}
 		BlockPos.MutableBlockPos bp = new BlockPos.MutableBlockPos();
 		bp.set(pos.x, vec.y, pos.z);
@@ -289,13 +294,12 @@ public final class KeybindEbounceTravelHelper{
 		return true;
 	}
 	private int isMining;
-	private boolean putOutFireAndMineObstacles(){
+	private boolean putOutFireAndMineObstacles(double headingX, double headingZ){
 		BlockPos bp = client.player.blockPosition();
 		if(bp.getY() == targetY+1) bp = bp.relative(Direction.DOWN);
 
-		Vec3 dir = Vec3.directionFromRotation(0, client.player.getYRot());
-		int dx = (int)Math.round(dir.x);
-		int dz = (int)Math.round(dir.z);
+		int dx = (int)Math.round(headingX);
+		int dz = (int)Math.round(headingZ);
 		final boolean diag = dx != 0 && dz != 0;
 		for(int i=0; i<(diag ? 1 : 3); ++i){
 			BlockPos aheadPos = bp.offset(i*dx, 0, i*dz);
@@ -319,9 +323,9 @@ public final class KeybindEbounceTravelHelper{
 		}
 		if(dz != 0){
 			mineSpots.add(bp.offset(0, 0, dz));
-			if(diag) mineSpots.add(bp.offset(Math.round(pos.z()) > pos.z() ? 1 : -1, 0, dz));
+			if(diag) mineSpots.add(bp.offset(Math.round(pos.x()) > pos.x() ? 1 : -1, 0, dz));
 			else if(pos.x()+.3 > Math.floor(pos.x())+1) mineSpots.add(bp.offset(1, 0, dz));
-			else if(pos.x()-.3 < Math.floor(pos.x())) mineSpots.add(bp.offset(-1, 0, -dz));
+			else if(pos.x()-.3 < Math.floor(pos.x())) mineSpots.add(bp.offset(-1, 0, dz));
 		}
 		mineSpots.add(bp);
 		if(diag) mineSpots.add(bp.offset(dx, 0, dz));
@@ -329,7 +333,7 @@ public final class KeybindEbounceTravelHelper{
 		BlockState bs = null;
 		for(BlockPos bpDig : mineSpots){
 			boolean foundDig = false;
-			for(int i=0; i<2; ++i){
+			for(int i=0; i<3; ++i){
 				if(i==1) bpDig = bpDig.offset(0, 2, 0);
 				else if(i==2) bpDig = bpDig.offset(0, -1, 0);
 				bs = client.level.getBlockState(bpDig);
@@ -363,9 +367,20 @@ public final class KeybindEbounceTravelHelper{
 		return false;
 	}
 
+	private boolean isGliding(){
+		// Recast/durability swappers can replace the chest item while the player is still gliding.
+		return !client.player.onGround() && (client.player.isFallFlying() || client.player.getPose() == Pose.FALL_FLYING);
+	}
+
+	private boolean canSweep(InventoryMenu menu){
+		final Screen gui = screen(client);
+		return (gui == null || gui instanceof InventoryScreen || gui instanceof ChatScreen)
+				&& client.player.containerMenu == menu && menu.getCarried().isEmpty();
+	}
+
 	private boolean manageInventory(){
 		final InventoryMenu menu = client.player.inventoryMenu;
-		if(screen(client) != null || client.player.containerMenu != menu || !menu.getCarried().isEmpty()) return false;
+		if(!canSweep(menu)) return false;
 		if(ClickUtils.hasOngoingClicks()) return true;
 		int empty = 0;
 		for(int i=9; i<45; ++i) if(menu.getSlot(i).getItem().isEmpty()) ++empty;
@@ -395,7 +410,9 @@ public final class KeybindEbounceTravelHelper{
 		}
 		final Queue<InvAction> clicks = drops;
 		ClickUtils.executeClicks(action -> {
-			if(isEnabled && Configs.Hotkeys.EBOUNCE_EJECT_JUNK.getBooleanValue() && screen(client) == null
+			if(isEnabled && client.player != null && canSweep(menu)
+					&& isGliding()
+					&& Configs.Hotkeys.EBOUNCE_EJECT_JUNK.getBooleanValue()
 					&& ItemStack.matches(menu.getSlot(action.slot()).getItem(), expected.remove())) return true;
 			clicks.clear();  // Stop if a planned stack changed, rather than dropping its replacement.
 			return false;
@@ -403,94 +420,112 @@ public final class KeybindEbounceTravelHelper{
 		return true;
 	}
 
+	private static Component statusMessage(String status, int color){
+		return Component.literal("eBounce Helper: ").withColor(0xFFFFFF).append(Component.literal(status).withColor(color));
+	}
+
+	private void resetFlight(){
+		inventoryFullWarned = false;
+		glideDetected = false;
+		stableTicks = nonFlyingTicks = isMining = mismatchTicks = 0;
+		travelX = travelZ = 0;
+	}
+
+	// A lock taken mid-hop can be one block off; re-lock only while still cruising level along the locked heading.
+	// Holes, lost momentum, and drops through the floor (more than one block) keep the warning instead.
+	private boolean relockAfterSteadyMismatch(int y, double distanceSq){
+		if(y != mismatchY){mismatchY = y; mismatchTicks = 0;}
+		final boolean cruising = Math.abs(y - targetY) == 1 && distanceSq >= 0.01
+				&& Math.sqrt(distanceSq) >= 0.7*cruiseSpeed
+				&& travelX*lockHeadingX + travelZ*lockHeadingZ >= 0.92388;  // Within 22.5 degrees.
+		if(!cruising){mismatchTicks = 0; return false;}
+		if(++mismatchTicks < 20) return false;
+		targetY = y;
+		mismatchTicks = 0;
+		sendOverlay(client.player, statusMessage("re-locked Y to "+y, 0xAAFF55));
+		return true;
+	}
+
 	private void registerClientTickListener(){
+		PlayerUnload.register(_ -> resetFlight());
 		ClientTickEvents.START_CLIENT_TICK.register((Minecraft _) -> {
-			if(client.player == null || client.level == null){isEnabled = false; enabledTs = 0; return;}
-			if(enabledTs != 0){
-				final long timeSinceEnabled = System.currentTimeMillis() - enabledTs;
-				if(timeSinceEnabled > ENABLE_DELAY){
-					isEnabled = true;
-//					Configs.Hotkeys.EBOUNCE_TRAVEL_HELPER.setBooleanValue(true); // May already be true
-					targetY = Long.MIN_VALUE;
-					enabledTs = 0;
-					sendOverlay(client.player, Component.literal("eBounce Helper: enabled"));
-					sendSystem(client.player, Component.literal("eBounce Helper: enabled"));
+			if(!isEnabled || client.player == null || client.level == null || client.isPaused()) return;
+			// Brief gaps between glides are normal during launch and recasts.
+			final boolean flying = isGliding();
+			if(!flying){
+				// A long detour invalidates the old terrain baseline, not the user's armed toggle.
+				if(nonFlyingTicks < 40 && ++nonFlyingTicks == 40){
+					glideDetected = false;
+					stableTicks = isMining = mismatchTicks = 0;
+					travelX = travelZ = 0;
 				}
-				else{
-					sendOverlay(client.player, Component.literal("Enabling in "+String.format("%.2f", ((ENABLE_DELAY-timeSinceEnabled)/1000d))+"s..."));
-				}
-			}
-			if(!isEnabled) return;
-			if(client.player.getItemBySlot(EquipmentSlot.CHEST).getItem() != Items.ELYTRA){
-				sendOverlay(client.player, Component.literal("Not wearing elytra"));
 				return;
+			}
+			nonFlyingTicks = 0;
+			if(!glideDetected){
+				glideDetected = true;
+				sendOverlay(client.player, statusMessage("enabled", 0x55FF55));
+			}
+			// Keep the incoming heading when stopped at an obstacle; free-look does not change it.
+			final double dx = client.player.getX()-client.player.xo, dz = client.player.getZ()-client.player.zo;
+			final double distanceSq = dx*dx+dz*dz;
+			if(distanceSq >= 0.01){
+				final double distance = Math.sqrt(distanceSq);
+				travelX = dx/distance;
+				travelZ = dz/distance;
 			}
 			if(Configs.Hotkeys.EBOUNCE_EJECT_JUNK.getBooleanValue() && manageInventory()) return;
+			if(travelX == 0 && travelZ == 0) return;
+
+			// Lock the terrain-work height only after several moving ticks at the same block Y.
 			final int y = client.player.getBlockY();
-			if(targetY == Long.MIN_VALUE) targetY = y;
-			if(targetY != y){
-				sendOverlay(client.player, Component.literal("Y-height has changed!"));
+			if(stableTicks < 5){
+				if(y != targetY){targetY = y; stableTicks = 0;}
+				if(client.player.xo == client.player.getX() && client.player.zo == client.player.getZ()){stableTicks = 0; return;}
+				if(++stableTicks < 5) return;
+				lockHeadingX = travelX;
+				lockHeadingZ = travelZ;
+				cruiseSpeed = Math.sqrt(distanceSq);
+				mismatchTicks = 0;
+			}
+			if(y != targetY){
+				if(!relockAfterSteadyMismatch(y, distanceSq)) sendOverlay(client.player, Component.literal("Y-height has changed!"));
 				return;
 			}
-//			if(y == 118){
-//				client.player.jump();
-//				// temporarily turn off meteor efly, then turn it back on (after getting out of the hole)
-//			}
-//			if(y != 119 && y != 120) return;
+			mismatchTicks = 0;
+			// Track cruising speed at the locked height, so a re-lock can tell lost momentum apart.
+			if(distanceSq >= 0.01) cruiseSpeed = 0.9*cruiseSpeed + 0.1*Math.sqrt(distanceSq);
 
-			if(fillHighwayHole(y == 119 ? null : "obsidian")){
+			double headingX = travelX, headingZ = travelZ;
+			if(distanceSq < 0.01){
+				// When blocked, use the player's last reported facing only if it agrees with the incoming path.
+				final Vec3 facing = Vec3.directionFromRotation(0, ((AccessorLocalPlayer)client.player).getLastReportedYaw());
+				if(facing.x*travelX + facing.z*travelZ >= 0.92388){  // Within 22.5 degrees (half a highway direction).
+					headingX = facing.x;
+					headingZ = facing.z;
+				}
+			}
+			if(fillHighwayHole(y == 119 ? null : "obsidian", headingX, headingZ)){
 				sendOverlay(client.player, Component.literal("Filled a hole"));
 //				Main.LOGGER.info("Filled a hole");
 				return;
 			}
-			if(putOutFireAndMineObstacles()) return;
+			if(putOutFireAndMineObstacles(headingX, headingZ)) return;
 		});
 	}
 
 	public void updateEnabled(boolean enable){
-		inventoryFullWarned = false;
-//		Main.LOGGER.info("ebounce_travel_helper key pressed");
+		if(enable == isEnabled) return;
 		if(client == null){
-			Main.LOGGER.info("ebounce_travel_helper registered");
 			client = Minecraft.getInstance();
 			registerClientTickListener();
 		}
-//		client.player.sendMessage(Text.literal("eBounceHelper: key pressed, setEnabled="+enable), true);
-//		client.player.sendMessage(Text.literal("eBounceHelper: key pressed, setEnabled="+enable), false);
-
-		if(client.player == null){
-			// Config reloads can invoke this before joining a world.
-			isEnabled = false;
-			enabledTs = 0;
-			if(enable) Configs.Hotkeys.EBOUNCE_TRAVEL_HELPER.setBooleanValue(false);
-			return;
-		}
-		if(enable == isEnabled) return;
-		if(!enable || enabledTs != 0){
-			isEnabled = false;
-			enabledTs = 0;
-//			client.player.sendMessage(Text.literal("eBounceHelper: disabled"), true);
-			sendSystem(client.player, Component.literal("eBounceHelper: disabled"));
-			return;
-		}
-//		ItemStack chestStack = client.player.getInventory().getArmorStack(2);
-//		if(chestStack.getItem() != Items.ELYTRA){
-////			client.player.sendMessage(Text.literal("eBounceHelper: Must be wearing elytra first"), true);
-//			client.player.sendMessage(Text.literal("eBounceHelper: Must be wearing elytra first"), false);
-//			enabledTs = 0;
-//			Configs.Hotkeys.EBOUNCE_TRAVEL_HELPER.setBooleanValue(false);
-//			return;
-//		}
-//		if(enabledTs != 0){
-////			client.player.sendMessage(Text.literal("eBounceHelper: ENABLE pressed again while in enable cooldown"), true);
-//			client.player.sendMessage(Text.literal("eBounceHelper: ENABLE pressed again while in enable cooldown"), false);
-//			Main.LOGGER.info("eBounceHelper: ENABLE pressed again while in enable countdown");
-//			return;
-//		}
-
-//		client.player.sendMessage(Text.literal("eBounce Helper: enabling..."), true);
-		sendSystem(client.player, Component.literal("eBounce Helper: enabling..."));
-		enabledTs = System.currentTimeMillis();
+		isEnabled = enable;
+		resetFlight();
+		if(client.player == null) return;
+		final Component message = statusMessage(enable ? "armed" : "disabled", enable ? 0xAAFF55 : 0xFF5555);
+		sendSystem(client.player, message);
+		sendOverlay(client.player, message);  // Replace any stale helper status in the actionbar.
 	}
 
 	public KeybindEbounceTravelHelper(KeybindEjectJunk ejectJunk){

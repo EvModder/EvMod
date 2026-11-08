@@ -26,6 +26,7 @@
 		"MixinAddressCheck",  // Skip remote server-blocklist providers
 		"AccessorAnvilScreen",
 		"AccessorJoinMultiplayerScreen",
+		"AccessorLocalPlayer",  // Last reported yaw for eBounce terrain work
 		"AccessorPlayerTabOverlay",
 		"AccessorProjectile",
 		"MixinAnvilScreen",

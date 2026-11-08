@@ -143,7 +143,12 @@ final class KeyCallbacks{
 //			keybindCallback(Configs.Hotkeys.AIE_TRAVEL_HELPER, null, kbAIE::toggle);
 //			keybindCallback(Configs.Hotkeys.EBOUNCE_TRAVEL_HELPER, null, kbEbounce::toggle);
 		if(kbAIE != null) Configs.Hotkeys.AIE_TRAVEL_HELPER.setValueChangeCallback(newValue->kbAIE.updateEnabled(newValue.getBooleanValue()));
-		if(kbEbounce != null) Configs.Hotkeys.EBOUNCE_TRAVEL_HELPER.setValueChangeCallback(newValue->kbEbounce.updateEnabled(newValue.getBooleanValue()));
+		if(kbEbounce != null){
+			Configs.Hotkeys.EBOUNCE_TRAVEL_HELPER.setValueChangeCallback(newValue->kbEbounce.updateEnabled(newValue.getBooleanValue()));
+			kbEbounce.updateEnabled(Configs.Hotkeys.EBOUNCE_TRAVEL_HELPER.getBooleanValue());
+			// Replaces MaLiLib's default toggle callback, whose message would overwrite the helper's status.
+			keybindCallback(Configs.Hotkeys.EBOUNCE_TRAVEL_HELPER, null, Configs.Hotkeys.EBOUNCE_TRAVEL_HELPER::toggleBooleanValue);
+		}
 		if(kbCraftRestock != null) keybindCallback(Configs.Hotkeys.CRAFT_RESTOCK, null/*HandledScreen.class::isInstance*/, kbCraftRestock::restockInputSlots);
 		if(kbej != null) keybindCallback(Configs.Hotkeys.EJECT_JUNK_ITEMS, s->s==null || s instanceof AbstractContainerScreen, kbej::ejectJunkItems);
 		if(kbHbScroll != null) keybindCallback(Configs.Hotkeys.HOTBAR_TYPE_INCR, null, ()->kbHbScroll.scrollHotbarSlot(true));

@@ -406,7 +406,8 @@ public final class Configs implements IConfigHandler{
 		public static final ConfigBooleanHotkeyed AIE_TRAVEL_HELPER = new ConfigBooleanHotkeyed("automaticInfiniteElytraTravelHelper", false,
 				MAPART_ONLY_DEFAULTS ? "" : "SEMICOLON", KeybindSettings.NOCANCEL).apply(HOTKEYS_KEY);
 		public static final ConfigBooleanHotkeyed EBOUNCE_TRAVEL_HELPER = new ConfigBooleanHotkeyed("eBounceTravelHelper", false,
-				MAPART_ONLY_DEFAULTS ? "" : "A", KeybindSettings.PRESS_ALLOWEXTRA).apply(HOTKEYS_KEY);
+				MAPART_ONLY_DEFAULTS ? "" : "A", KeybindSettings.create(Context.INGAME,  // Shares its key without consuming it.
+				KeyAction.PRESS, /*allowExtraKeys=*/true, /*orderSensitive=*/true, /*exclusive=*/false, /*cancel=*/false)).apply(HOTKEYS_KEY);
 		public static final ConfigBoolean EBOUNCE_EJECT_JUNK = new ConfigBoolean("eBounceEjectJunk", true).apply(HOTKEYS_KEY);
 		public static final ConfigInteger EBOUNCE_EMPTY_SLOTS = new ConfigInteger("eBounceEmptySlots", 2, 0, 35).apply(HOTKEYS_KEY);
 		public static final ConfigBoolean EBOUNCE_FULL_ALERT = new ConfigBoolean("eBounceFullAlert", true).apply(HOTKEYS_KEY);
