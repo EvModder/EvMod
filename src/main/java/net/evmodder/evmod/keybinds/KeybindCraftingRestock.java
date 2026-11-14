@@ -137,10 +137,43 @@ public final class KeybindCraftingRestock implements TickListener{
 	private static final String getCustomName(ItemStack stack){
 		return stack.getCustomName() == null ? null : stack.getCustomName().tryCollapseToString();
 	}
+	private static final boolean hasSameInputs(CachedRecipe a, CachedRecipe b){
+		if(a.selectionButton != b.selectionButton || a.ingredients.size() != b.ingredients.size()) return false;
+		for(int i=0; i<a.ingredients.size(); ++i){
+			final Ingredient x = a.ingredients.get(i), y = b.ingredients.get(i);
+			if(x.slot != y.slot || !ItemStack.isSameItemSameComponents(x.stack, y.stack)) return false;
+		}
+		return true;
+	}
 	private final void cacheRecipe(CachedRecipe recipe){
 		final ArrayDeque<CachedRecipe> history = recipeHistories.computeIfAbsent(recipe.menuClass, _->new ArrayDeque<>());
+		history.removeIf(older -> hasSameInputs(older, recipe));  // The newest operation on the same inputs supersedes older ones.
 		history.addFirst(recipe);
 		while(history.size() > MAX_RECIPES_PER_MENU) history.removeLast();
+	}
+	private static final int namingCost(String inputName, String resultName){return Objects.equals(inputName, resultName) ? 0 : 1;}
+	private static final boolean isAnvilRename(CachedRecipe recipe){return recipe.ingredients.get(AnvilMenu.ADDITIONAL_SLOT).stack.isEmpty();}
+	// Rename-only takes keep the repair cost, so one before or after another anvil operation that also renames is
+	// redundant: the earlier input with the newer name gives the same item, for no more levels than that operation.
+	private final CachedRecipe flattenAnvilRename(CachedRecipe recipe){
+		if(recipe.menuClass != AnvilMenu.class) return null;
+		final ArrayDeque<CachedRecipe> history = recipeHistories.get(AnvilMenu.class);
+		if(history == null) return null;
+		final boolean rename = isAnvilRename(recipe);
+		final ItemStack input = recipe.ingredients.get(AnvilMenu.INPUT_SLOT).stack;
+		for(CachedRecipe earlier : history){
+			if(!ItemStack.isSameItemSameComponents(earlier.result, input) || (!rename && !isAnvilRename(earlier))) continue;
+			final Ingredient firstInput = earlier.ingredients.get(AnvilMenu.INPUT_SLOT);
+			if(ItemStack.isSameItemSameComponents(firstInput.stack, recipe.result)) continue;  // Renamed back: no anvil output.
+			final CachedRecipe other = rename ? earlier : recipe;
+			// Combining without a rename stays separate: renaming in the same operation would cost more XP.
+			if(namingCost(other.anvilInputName, other.anvilName) == 0) continue;
+			final int cost = other.anvilCost - 1 + namingCost(earlier.anvilInputName, recipe.anvilName);
+			return new CachedRecipe(recipe.menuClass, recipe.resultSlot,
+					List.of(firstInput, other.ingredients.get(AnvilMenu.ADDITIONAL_SLOT)), recipe.result,
+					recipe.selectionButton, recipe.anvilName, earlier.anvilInputName, cost);
+		}
+		return null;
 	}
 
 	// Accessed by: MixinMultiPlayerGameModeCrafting
@@ -164,8 +197,11 @@ public final class KeybindCraftingRestock implements TickListener{
 		}
 		else{anvilName = anvilInputName = null; anvilCost = 0;}
 
-		cacheRecipe(new CachedRecipe(menu.getClass(), layout.resultSlot, ingredients, result.copy(),
-				getSelectionButton(menu), anvilName, anvilInputName, anvilCost));
+		final CachedRecipe recipe = new CachedRecipe(menu.getClass(), layout.resultSlot, ingredients, result.copy(),
+				getSelectionButton(menu), anvilName, anvilInputName, anvilCost);
+		final CachedRecipe flattened = flattenAnvilRename(recipe);
+		cacheRecipe(recipe);
+		if(flattened != null) cacheRecipe(flattened);  // Most recent; replaces an earlier operation on the same inputs.
 		pendingCraft = null;
 		Main.LOGGER.info("CraftRestock: Cached "+menu.getClass().getSimpleName()+" recipe");
 	}
