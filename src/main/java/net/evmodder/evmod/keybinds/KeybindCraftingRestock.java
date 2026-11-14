@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.Main;
@@ -49,7 +50,7 @@ public final class KeybindCraftingRestock implements TickListener{
 	private record Layout(int resultSlot, int[] inputSlots){}
 	private record Ingredient(int slot, ItemStack stack){}
 	private record CachedRecipe(Class<? extends AbstractContainerMenu> menuClass, int resultSlot,
-			List<Ingredient> ingredients, int selectionButton, String anvilName, String anvilInputName, int anvilCost){}
+			List<Ingredient> ingredients, ItemStack result, int selectionButton, String anvilName, String anvilInputName, int anvilCost){}
 	private static final int MAX_RECIPES_PER_MENU = 16;
 	private static final class PendingCraft{
 		final CachedRecipe recipe;
@@ -86,6 +87,12 @@ public final class KeybindCraftingRestock implements TickListener{
 		}
 		boolean inputChanged(AbstractContainerMenu menu){
 			return inputsBefore.stream().anyMatch(ingredient -> ingredient.slot >= menu.slots.size()
+					|| !ItemStack.matches(ingredient.stack, menu.getSlot(ingredient.slot).getItem()));
+		}
+		// The server only sends slots the client mispredicted, so wait for the local view instead:
+		// every input the take consumes (cleared, or shrunk for material repairs) must have changed.
+		boolean allConsumedInputsChanged(AbstractContainerMenu menu){
+			return inputsBefore.stream().allMatch(ingredient -> ingredient.stack.isEmpty()
 					|| !ItemStack.matches(ingredient.stack, menu.getSlot(ingredient.slot).getItem()));
 		}
 	}
@@ -139,6 +146,8 @@ public final class KeybindCraftingRestock implements TickListener{
 	// Accessed by: MixinMultiPlayerGameModeCrafting
 	@SuppressWarnings("unused") private final void checkIfCraftAction(AbstractContainerMenu menu, int slot, int button, ContainerInput action, boolean automated){
 		if(!automated){pendingCraft = null; pendingBulkRepeat = null;}
+		// Automation repeats an approved recipe; it must never approve an accidental output.
+		if(automated) return;
 		if(menu == null || !willCraftItem(action)) return;
 		final Layout layout = getLayout(menu);
 		if(layout == null || slot != layout.resultSlot || !menu.getSlot(slot).hasItem()) return;
@@ -155,7 +164,7 @@ public final class KeybindCraftingRestock implements TickListener{
 		}
 		else{anvilName = anvilInputName = null; anvilCost = 0;}
 
-		cacheRecipe(new CachedRecipe(menu.getClass(), layout.resultSlot, ingredients,
+		cacheRecipe(new CachedRecipe(menu.getClass(), layout.resultSlot, ingredients, result.copy(),
 				getSelectionButton(menu), anvilName, anvilInputName, anvilCost));
 		pendingCraft = null;
 		Main.LOGGER.info("CraftRestock: Cached "+menu.getClass().getSimpleName()+" recipe");
@@ -364,10 +373,16 @@ public final class KeybindCraftingRestock implements TickListener{
 		return true;
 	}
 
-	private final void finishRestock(Minecraft client, CachedRecipe recipe, boolean craftAfter, boolean bulk, boolean restocked){
+	private static final boolean hasExpectedInputs(CachedRecipe recipe, AbstractContainerMenu menu){
+		final List<Ingredient> missing = getMissingIngredients(recipe, menu);
+		return missing != null && missing.isEmpty();
+	}
+
+	private final void finishRestock(Minecraft client, AbstractContainerMenu expectedMenu, CachedRecipe recipe,
+			boolean craftAfter, boolean bulk, boolean restocked){
 		if(client.player == null || client.gameMode == null || !(screen(client) instanceof AbstractContainerScreen<?> handledScreen)) return;
 		final AbstractContainerMenu menu = handledScreen.getMenu();
-		if(!isSameMenu(recipe, menu)) return;
+		if(menu != expectedMenu || !menu.getCarried().isEmpty() || !hasExpectedInputs(recipe, menu)) return;
 
 		boolean changedSelection = false;
 		if(recipe.selectionButton >= 0 && getSelectionButton(menu) != recipe.selectionButton
@@ -377,12 +392,39 @@ public final class KeybindCraftingRestock implements TickListener{
 		}
 
 		boolean changedAnvilName = false;
-		if(recipe.anvilName != null && !Objects.equals(recipe.anvilName, recipe.anvilInputName) && handledScreen instanceof AnvilScreen anvilScreen){
-			changedAnvilName = updateAnvilName(anvilScreen, recipe.anvilName);
+		if(!Objects.equals(recipe.anvilName, recipe.anvilInputName) && handledScreen instanceof AnvilScreen anvilScreen){
+			changedAnvilName = updateAnvilName(anvilScreen, recipe.anvilName == null ? "" : recipe.anvilName);  // Blank removes the name.
 		}
 
 		if(craftAfter) pendingCraft = new PendingCraft(recipe, menu.containerId, menu.getStateId(),
 				restocked || changedSelection || changedAnvilName, bulk);
+	}
+
+	private static final boolean isSafeAnvilMove(AbstractContainerMenu menu, CachedRecipe recipe, Inventory inventory, InvAction click){
+		if(getMissingIngredients(recipe, menu) == null) return false;
+		final ItemStack carried = menu.getCarried();
+		if(click.action() == ActionType.HOTBAR_SWAP){
+			return carried.isEmpty() && recipe.ingredients.stream().anyMatch(ingredient -> ingredient.slot == click.slot()
+					&& !menu.getSlot(click.slot()).hasItem()
+					&& ItemStack.isSameItemSameComponents(ingredient.stack, inventory.getItem(click.button())));
+		}
+		if(click.action() == ActionType.SHIFT_CLICK){
+			if(!carried.isEmpty()) return false;
+			final ItemStack source = menu.getSlot(click.slot()).getItem();
+			final Map<Integer, ItemStack> inputs = recipe.ingredients.stream()
+					.collect(Collectors.toMap(Ingredient::slot, ingredient -> menu.getSlot(ingredient.slot).getItem().copy(), (_, later) -> later));
+			final QuickMove move = planQuickMove(menu, recipe, inputs, source, /*apply=*/false);
+			return move != null && recipe.ingredients.stream().anyMatch(ingredient -> ingredient.slot == move.destination
+					&& ItemStack.isSameItemSameComponents(ingredient.stack, source));
+		}
+		if(click.action() != ActionType.CLICK) return false;
+		if(click.slot() < recipe.resultSlot) return !carried.isEmpty() && recipe.ingredients.stream().anyMatch(
+				ingredient -> ingredient.slot == click.slot() && !menu.getSlot(click.slot()).hasItem()
+				&& ItemStack.isSameItemSameComponents(ingredient.stack, carried));
+		final ItemStack source = menu.getSlot(click.slot()).getItem();
+		return carried.isEmpty() ? recipe.ingredients.stream().anyMatch(ingredient -> !menu.getSlot(ingredient.slot).hasItem()
+				&& ItemStack.isSameItemSameComponents(ingredient.stack, source))
+				: source.isEmpty() || ItemStack.isSameItemSameComponents(carried, source);
 	}
 
 	private final void restock(Minecraft client, AbstractContainerScreen<?> handledScreen, CachedRecipe recipe,
@@ -392,12 +434,20 @@ public final class KeybindCraftingRestock implements TickListener{
 
 		final List<Ingredient> missing = getMissingIngredients(recipe, menu);
 		if(missing == null){Main.LOGGER.info("CraftRestock: Current inputs conflict with cached recipe"); return;}
-		if(missing.isEmpty()){finishRestock(client, recipe, craftAfter, bulk, /*restocked=*/false); return;}
+		if(missing.isEmpty()){finishRestock(client, menu, recipe, craftAfter, bulk, /*restocked=*/false); return;}
 
 		final ArrayDeque<InvAction> clicks = planRestock(menu, client.player.getInventory(), recipe, missing);
 		if(clicks == null || clicks.isEmpty()) return;
-		ClickUtils.executeClicks(/*canProceed=*/_->true,
-				()->client.execute(()->finishRestock(client, recipe, craftAfter, bulk, /*restocked=*/true)), clicks);
+		final boolean[] cancelled = {false};
+		ClickUtils.executeClicks(/*canProceed=*/click->{
+			if(client.player != null && client.player.containerMenu == menu && screen(client) == handledScreen
+					&& (!(menu instanceof AnvilMenu) || isSafeAnvilMove(menu, recipe, client.player.getInventory(), click))) return true;
+			cancelled[0] = true;
+			clicks.clear();
+			return false;
+		}, ()->{
+			if(!cancelled[0]) client.execute(()->finishRestock(client, menu, recipe, craftAfter, bulk, /*restocked=*/true));
+		}, clicks);
 	}
 
 	public final void restockInputSlots(){
@@ -416,7 +466,7 @@ public final class KeybindCraftingRestock implements TickListener{
 	}
 
 	private static final boolean isExpectedResult(PendingCraft craft, ItemStack result){
-		return !result.isEmpty() && (craft.recipe.anvilName == null || craft.recipe.anvilName.equals(getCustomName(result)));
+		return !result.isEmpty() && ItemStack.isSameItemSameComponents(craft.recipe.result, result);
 	}
 
 	private final void confirmBulkRepeat(int containerId, int stateId, int slot, ItemStack stack){
@@ -461,14 +511,23 @@ public final class KeybindCraftingRestock implements TickListener{
 			pendingCraft = null; return;
 		}
 		final ItemStack result = menu.getSlot(craft.recipe.resultSlot).getItem();
-		if((craft.requiresServerConfirmation && !craft.serverConfirmed) || !isExpectedResult(craft, result)) return;
+		if((craft.requiresServerConfirmation && !craft.serverConfirmed) || !isExpectedResult(craft, result)
+				|| !menu.getCarried().isEmpty() || !hasExpectedInputs(craft.recipe, menu)) return;
 
 		pendingCraft = null;
 		if(craft.bulk) pendingBulkRepeat = new PendingBulkRepeat(craft.recipe, menu);
+		final ArrayDeque<InvAction> clicks = new ArrayDeque<>(List.of(new InvAction(craft.recipe.resultSlot, 0, ActionType.SHIFT_CLICK)));
 		ClickUtils.executeClicks(/*canProceed=*/_->{
+			if(client.player == null || client.player.containerMenu != menu || screen(client) != handledScreen
+					|| !menu.getCarried().isEmpty() || !hasExpectedInputs(craft.recipe, menu)
+					|| !isExpectedResult(craft, menu.getSlot(craft.recipe.resultSlot).getItem()) || !canAffordBulk(craft.recipe, client)){
+				pendingBulkRepeat = null;
+				clicks.clear();
+				return false;
+			}
 			if(pendingBulkRepeat != null) pendingBulkRepeat.clickSent = true;
 			return true;
-		}, ()->{}, new InvAction(craft.recipe.resultSlot, 0, ActionType.SHIFT_CLICK));
+		}, ()->{}, clicks);
 	}
 
 	private final void repeatBulkWhenReady(Minecraft client){
@@ -484,6 +543,7 @@ public final class KeybindCraftingRestock implements TickListener{
 		}
 		if(!repeat.serverConfirmed || ClickUtils.hasOngoingClicks()) return;
 		if(!canAffordBulk(repeat.recipe, client)){pendingBulkRepeat = null; return;}
+		if(menu instanceof AnvilMenu && (!menu.getCarried().isEmpty() || !repeat.allConsumedInputsChanged(menu))) return;
 
 		pendingBulkRepeat = null;
 		restock(client, handledScreen, repeat.recipe, /*craftAfter=*/true, /*bulk=*/true);
