@@ -122,6 +122,15 @@ public final class MinecraftCompat{
 	//?}
 	}
 
+	public static ItemStack craftingRemainder(ItemStack stack){
+		//? >=26.1 {
+		final ItemStackTemplate remainder = stack.getItem().getCraftingRemainder();
+		return remainder == null ? ItemStack.EMPTY : remainder.create();
+		//?} else {
+		/*return stack.getItem().getCraftingRemainder();*/
+		//?}
+	}
+
 	public static Fraction bundleWeight(BundleContents contents){
 		//? >=26.1 {
 		return contents.weight().getOrThrow();

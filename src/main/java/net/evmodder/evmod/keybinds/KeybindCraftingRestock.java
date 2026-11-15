@@ -1,9 +1,11 @@
 package net.evmodder.evmod.keybinds;
 
+import static net.evmodder.evmod.compat.MinecraftCompat.craftingRemainder;
 import static net.evmodder.evmod.compat.MinecraftCompat.screen;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -11,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.Main;
 import net.evmodder.evmod.apis.ClickUtils;
@@ -23,7 +26,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.AnvilScreen;
+import net.minecraft.core.Holder;
+import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.StackedContents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -33,7 +39,13 @@ import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.ItemCombinerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.StonecutterMenu;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.RecipeDisplayEntry;
+import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 
 public final class KeybindCraftingRestock implements TickListener{
 	public interface AnvilNameController{
@@ -49,23 +61,38 @@ public final class KeybindCraftingRestock implements TickListener{
 	private record OneClickMove(Source source, boolean hotbarSwap, int consumed){}
 	private record Layout(int resultSlot, int[] inputSlots){}
 	private record Ingredient(int slot, ItemStack stack){}
+	private record Amount(ItemStack type, int count){}
+	private record Transfer(int source, int destination, int sourceCount, int destinationCount, int maxStackSize, int amount,
+			int hotbarButton){}
+	// Server-predicted inventory contents (in Inventory order) and grid stacks after a recipe book placement.
+	private record Placement(List<Slot> storage, ItemStack[] contents, List<ItemStack> grid, boolean changesGrid){}
+	// A recipe book placement (entry set; sent unless the grid already holds it), or clicks.
+	private record GridFill(RecipeDisplayEntry entry, boolean place, boolean useMaxItems, int placedCount, ArrayDeque<InvAction> clicks){}
 	private record CachedRecipe(Class<? extends AbstractContainerMenu> menuClass, int resultSlot,
-			List<Ingredient> ingredients, ItemStack result, int selectionButton, String anvilName, String anvilInputName, int anvilCost){}
+			List<Ingredient> ingredients, ItemStack result, int selectionButton, String anvilName, String anvilInputName, int anvilCost,
+			boolean craftAll, boolean dropOutput){
+		ItemStack keptResult(){return dropOutput ? ItemStack.EMPTY : result;}  // Dropped output needs no inventory space.
+	}
 	private static final int MAX_RECIPES_PER_MENU = 16;
 	private static final class PendingCraft{
 		final CachedRecipe recipe;
 		final int containerId, initialStateId;
 		final boolean requiresServerConfirmation;
 		final boolean bulk;
+		final RecipeDisplayEntry recipeBookEntry;  // Null when restocked with clicks.
+		final int placedCount;  // Per grid slot; 0 if unknown.
 		boolean serverConfirmed;
+		int fitWaitTicks;
 
 		PendingCraft(CachedRecipe recipe, int containerId, int initialStateId,
-				boolean requiresServerConfirmation, boolean bulk){
+				boolean requiresServerConfirmation, boolean bulk, RecipeDisplayEntry recipeBookEntry, int placedCount){
 			this.recipe = recipe;
 			this.containerId = containerId;
 			this.initialStateId = initialStateId;
 			this.requiresServerConfirmation = requiresServerConfirmation;
 			this.bulk = bulk;
+			this.recipeBookEntry = recipeBookEntry;
+			this.placedCount = placedCount;
 		}
 	}
 	private static final class PendingBulkRepeat{
@@ -94,6 +121,19 @@ public final class KeybindCraftingRestock implements TickListener{
 		boolean allConsumedInputsChanged(AbstractContainerMenu menu){
 			return inputsBefore.stream().allMatch(ingredient -> ingredient.stack.isEmpty()
 					|| !ItemStack.matches(ingredient.stack, menu.getSlot(ingredient.slot).getItem()));
+		}
+		// Craft-all takes one of each input per craft until the smallest runs out; the client predicts only one craft,
+		// so this waits for the server's corrections when it made more.
+		boolean craftAllConsumed(AbstractContainerMenu menu){
+			final int crafts = inputsBefore.stream().filter(ingredient -> !ingredient.stack.isEmpty())
+					.mapToInt(ingredient -> ingredient.stack.getCount()).min().orElse(0);
+			return inputsBefore.stream().allMatch(ingredient -> {
+				if(ingredient.stack.isEmpty()) return true;
+				final ItemStack stack = menu.getSlot(ingredient.slot).getItem();
+				final int left = ingredient.stack.getCount()-crafts;
+				return left == 0 ? !ItemStack.isSameItemSameComponents(ingredient.stack, stack)  // Used up, or replaced by its remainder.
+						: ItemStack.isSameItemSameComponents(ingredient.stack, stack) && stack.getCount() == left;
+			});
 		}
 	}
 
@@ -171,7 +211,7 @@ public final class KeybindCraftingRestock implements TickListener{
 			final int cost = other.anvilCost - 1 + namingCost(earlier.anvilInputName, recipe.anvilName);
 			return new CachedRecipe(recipe.menuClass, recipe.resultSlot,
 					List.of(firstInput, other.ingredients.get(AnvilMenu.ADDITIONAL_SLOT)), recipe.result,
-					recipe.selectionButton, recipe.anvilName, earlier.anvilInputName, cost);
+					recipe.selectionButton, recipe.anvilName, earlier.anvilInputName, cost, recipe.craftAll, recipe.dropOutput);
 		}
 		return null;
 	}
@@ -197,8 +237,10 @@ public final class KeybindCraftingRestock implements TickListener{
 		}
 		else{anvilName = anvilInputName = null; anvilCost = 0;}
 
+		// Shift-click and Ctrl+Q craft all; Q and Ctrl+Q drop the output. Bulk replays the same take.
+		final boolean craftAll = action == ContainerInput.QUICK_MOVE || (action == ContainerInput.THROW && button == 1);
 		final CachedRecipe recipe = new CachedRecipe(menu.getClass(), layout.resultSlot, ingredients, result.copy(),
-				getSelectionButton(menu), anvilName, anvilInputName, anvilCost);
+				getSelectionButton(menu), anvilName, anvilInputName, anvilCost, craftAll, action == ContainerInput.THROW);
 		final CachedRecipe flattened = flattenAnvilRename(recipe);
 		cacheRecipe(recipe);
 		if(flattened != null) cacheRecipe(flattened);  // Most recent; replaces an earlier operation on the same inputs.
@@ -207,6 +249,9 @@ public final class KeybindCraftingRestock implements TickListener{
 	}
 
 	private static final boolean isSameMenu(CachedRecipe recipe, AbstractContainerMenu menu){return recipe.menuClass == menu.getClass();}
+	private static final boolean isCraftingGrid(Class<?> menuClass){
+		return InventoryMenu.class.isAssignableFrom(menuClass) || CraftingMenu.class.isAssignableFrom(menuClass);
+	}
 	private static final boolean canAffordBulk(CachedRecipe recipe, Minecraft client){
 		return recipe.anvilCost == 0 || client.player.getAbilities().instabuild
 				|| client.player.experienceLevel >= recipe.anvilCost;
@@ -247,17 +292,18 @@ public final class KeybindCraftingRestock implements TickListener{
 		return groups;
 	}
 
+	// Main inventory and hotbar: where inputs come from and where quick-moved results go.
+	private static final List<Slot> storageSlots(AbstractContainerMenu menu, Inventory inventory){
+		return menu.slots.stream().filter(slot -> slot.container == inventory && slot.getContainerSlot() < Inventory.INVENTORY_SIZE).toList();
+	}
+	private static final int hotbarButton(Slot slot){
+		return Inventory.isHotbarSlot(slot.getContainerSlot()) ? slot.getContainerSlot() : -1;
+	}
 	private static final List<Source> findSources(AbstractContainerMenu menu, Inventory inventory, ItemStack needed){
-		final List<Source> sources = new ArrayList<>();
-		for(int i=0; i<menu.slots.size(); ++i){
-			final Slot slot = menu.getSlot(i);
-			if(slot.container != inventory || slot.getContainerSlot() >= Inventory.INVENTORY_SIZE) continue;
-			final ItemStack stack = slot.getItem();
-			if(!stack.isEmpty() && ItemStack.isSameItemSameComponents(needed, stack)) sources.add(new Source(
-					i, stack.getCount(), Inventory.isHotbarSlot(slot.getContainerSlot()) ? slot.getContainerSlot() : -1));
-		}
-		sources.sort(Comparator.comparingInt((Source source)->source.count).reversed());
-		return sources;
+		return storageSlots(menu, inventory).stream()
+				.filter(slot -> !slot.getItem().isEmpty() && ItemStack.isSameItemSameComponents(needed, slot.getItem()))
+				.map(slot -> new Source(slot.index, slot.getItem().getCount(), hotbarButton(slot)))
+				.sorted(Comparator.comparingInt((Source source)->source.count).reversed()).toList();
 	}
 	private static final boolean canRestock(CachedRecipe recipe, AbstractContainerMenu menu, Inventory inventory){
 		final List<Ingredient> missing = getMissingIngredients(recipe, menu);
@@ -268,13 +314,6 @@ public final class KeybindCraftingRestock implements TickListener{
 		}
 		return true;
 	}
-	private final CachedRecipe selectRecipe(AbstractContainerMenu menu, Inventory inventory){
-		final ArrayDeque<CachedRecipe> history = recipeHistories.get(menu.getClass());
-		if(history == null || history.isEmpty()) return null;
-		if(!Configs.Hotkeys.CRAFT_RESTOCK_SMART.getBooleanValue()) return history.getFirst();
-		return history.stream().filter(recipe -> canRestock(recipe, menu, inventory)).findFirst().orElse(null);
-	}
-
 	private static final boolean supportsQuickMoveToInputs(AbstractContainerMenu menu){
 		return menu instanceof CraftingMenu || menu instanceof ItemCombinerMenu
 				|| menu instanceof GrindstoneMenu || menu instanceof StonecutterMenu;
@@ -433,9 +472,209 @@ public final class KeybindCraftingRestock implements TickListener{
 		}
 
 		if(craftAfter) pendingCraft = new PendingCraft(recipe, menu.containerId, menu.getStateId(),
-				restocked || changedSelection || changedAnvilName, bulk);
+				restocked || changedSelection || changedAnvilName, bulk, /*recipeBookEntry=*/null, /*placedCount=*/0);
 	}
 
+	// Fills matching stacks, then empty slots, as quick-move and Inventory.add do. Returns how many did not fit.
+	private static final int insert(List<Slot> storage, ItemStack[] contents, ItemStack type, int count){
+		for(int pass=0; pass<2 && count>0; ++pass){
+			for(int i=0; i<contents.length && count>0; ++i){
+				if(pass == 0 ? contents[i].isEmpty() || !ItemStack.isSameItemSameComponents(contents[i], type) : !contents[i].isEmpty()) continue;
+				if(pass == 1) contents[i] = type.copyWithCount(0);
+				final int moved = Math.max(0, Math.min(count, storage.get(i).getMaxStackSize(type)-contents[i].getCount()));
+				contents[i].grow(moved);
+				count -= moved;
+			}
+		}
+		return count;
+	}
+	private static final boolean fitsInInventory(List<Slot> storage, ItemStack[] contents, List<Amount> outputs){
+		final ItemStack[] after = Arrays.stream(contents).map(ItemStack::copy).toArray(ItemStack[]::new);
+		return outputs.stream().allMatch(output -> output.type.isEmpty() || insert(storage, after, output.type, output.count) <= 0);
+	}
+	// Vanilla drops craft-all output that does not fit. Crafting remainders, and inputs left in the grid, also come back.
+	private static final boolean fitsAfterCraftAll(List<Slot> storage, ItemStack[] contents, ItemStack result, List<ItemStack> grid){
+		final int crafts = grid.stream().mapToInt(ItemStack::getCount).min().orElse(0);
+		final List<Amount> outputs = new ArrayList<>(List.of(new Amount(result, result.getCount()*crafts)));
+		for(ItemStack input : grid){
+			final ItemStack remainder = craftingRemainder(input);
+			outputs.add(new Amount(remainder, remainder.getCount()*crafts));
+			outputs.add(new Amount(input, input.getCount()-crafts));
+		}
+		return fitsInInventory(storage, contents, outputs);
+	}
+	private static final List<ItemStack> gridStacks(AbstractContainerMenu menu){
+		return IntStream.of(getLayout(menu).inputSlots).mapToObj(slot -> menu.getSlot(slot).getItem()).filter(stack -> !stack.isEmpty()).toList();
+	}
+	private static final boolean craftAllFits(AbstractContainerMenu menu, Inventory inventory, ItemStack result){
+		final List<Slot> storage = storageSlots(menu, inventory);
+		return fitsAfterCraftAll(storage, storage.stream().map(Slot::getItem).toArray(ItemStack[]::new), result, gridStacks(menu));
+	}
+	// As StackedItemContents.accountSimpleStack, which the server uses to place recipes: plain items only.
+	private static final StackedContents<Holder<Item>> stackedContents(List<ItemStack> stacks){
+		final StackedContents<Holder<Item>> contents = new StackedContents<>();
+		for(ItemStack stack : stacks) if(!stack.isEmpty() && Inventory.isUsableForCrafting(stack)){
+			contents.account(stack.getItem().builtInRegistryHolder(), Math.min(stack.getMaxStackSize(), stack.getCount()));
+		}
+		return contents;
+	}
+	private static final boolean matchesRecipe(List<? extends StackedContents.IngredientInfo<Holder<Item>>> requirements, List<ItemStack> grid){
+		return grid.size() == requirements.size() && stackedContents(grid).tryPick(requirements, 1, null);
+	}
+	private static final boolean fitsGrid(RecipeDisplay display, int size){
+		return display instanceof ShapedCraftingRecipeDisplay shaped ? shaped.width() <= size && shaped.height() <= size
+				: display instanceof ShapelessCraftingRecipeDisplay shapeless && shapeless.ingredients().size() <= size*size;
+	}
+	// The client recipe book holds the unlocked recipes; one that makes the same result from these inputs can place them.
+	private static final RecipeDisplayEntry findRecipeBookEntry(Minecraft client, AbstractContainerMenu menu, CachedRecipe recipe){
+		final List<ItemStack> inputs = recipe.ingredients.stream().map(Ingredient::stack).filter(stack -> !stack.isEmpty()).toList();
+		final int gridSize = menu instanceof InventoryMenu ? 2 : 3;
+		final ContextMap context = SlotDisplayContext.fromLevel(client.level);
+		return client.player.getRecipeBook().getCollections().stream().flatMap(collection -> collection.getRecipes().stream())
+				.filter(entry -> entry.craftingRequirements().filter(requirements -> requirements.size() == inputs.size()
+						&& fitsGrid(entry.display(), gridSize)
+						&& entry.resultItems(context).stream().anyMatch(result -> ItemStack.matches(result, recipe.result))
+						&& matchesRecipe(requirements, inputs)).isPresent())
+				.findFirst().orElse(null);
+	}
+	// Mirrors ServerPlaceRecipe: return the grid to the inventory, then fill each input with the same count from the first
+	// matching inventory slots. The server may pick other item variants, but not other counts. Null if it would place nothing.
+	private static final Placement predictPlacement(AbstractContainerMenu menu, Inventory inventory, RecipeDisplayEntry entry, boolean useMaxItems){
+		final List<? extends StackedContents.IngredientInfo<Holder<Item>>> requirements = entry.craftingRequirements().orElseThrow();
+		final List<Slot> storage = storageSlots(menu, inventory).stream().sorted(Comparator.comparingInt(Slot::getContainerSlot)).toList();
+		final ItemStack[] contents = storage.stream().map(slot -> slot.getItem().copy()).toArray(ItemStack[]::new);
+		final List<ItemStack> grid = gridStacks(menu);
+		final StackedContents<Holder<Item>> available = stackedContents(Arrays.asList(contents));
+		for(ItemStack stack : grid) if(Inventory.isUsableForCrafting(stack)){
+			available.account(stack.getItem().builtInRegistryHolder(), Math.min(stack.getMaxStackSize(), stack.getCount()));
+		}
+		final int biggest = available.tryPickAll(requirements, Integer.MAX_VALUE, null);
+		if(biggest == 0) return null;  // The server would clear the grid.
+		final boolean placed = matchesRecipe(requirements, grid);
+		if(placed && grid.stream().anyMatch(stack -> Math.min(biggest, stack.getMaxStackSize()) < stack.getCount()+1)){
+			return new Placement(storage, contents, grid, /*changesGrid=*/false);
+		}
+		final int requested = useMaxItems ? biggest : placed ? grid.stream().mapToInt(ItemStack::getCount).min().orElse(0)+1 : 1;
+		final List<Holder<Item>> items = new ArrayList<>();
+		if(!available.tryPick(requirements, requested, items::add)) return null;
+		final int amount = items.stream().mapToInt(item -> item.value().getDefaultMaxStackSize()).reduce(requested, Math::min);
+		if(amount != requested){
+			items.clear();
+			if(!available.tryPick(requirements, amount, items::add)) return null;
+		}
+		for(ItemStack stack : grid) if(insert(storage, contents, stack, stack.getCount()) > 0) return null;  // The server refuses to clear it.
+		final List<ItemStack> placedGrid = new ArrayList<>();
+		for(Holder<Item> item : items){
+			ItemStack target = ItemStack.EMPTY;
+			int left = amount;
+			for(int i=0; i<contents.length && left>0; ++i){
+				final ItemStack stack = contents[i];
+				if(stack.isEmpty() || !stack.is(item) || !Inventory.isUsableForCrafting(stack)
+						|| (!target.isEmpty() && !ItemStack.isSameItemSameComponents(target, stack))) continue;
+				final int taken = Math.min(left, stack.getCount());
+				if(target.isEmpty()) target = stack.copyWithCount(0);
+				target.grow(taken);
+				stack.shrink(taken);
+				left -= taken;
+			}
+			if(left > 0) return null;  // The server would leave that input short.
+			placedGrid.add(target);
+		}
+		return new Placement(storage, contents, placedGrid, /*changesGrid=*/true);
+	}
+	// As many as the inputs and stack sizes allow, like a recipe book shift-click.
+	private static final int maxCrafts(AbstractContainerMenu menu, Inventory inventory, CachedRecipe recipe){
+		int crafts = Integer.MAX_VALUE;
+		for(IngredientGroup group : groupIngredients(recipe.ingredients.stream().filter(ingredient -> !ingredient.stack.isEmpty()).toList())){
+			int available = findSources(menu, inventory, group.stack).stream().mapToInt(source -> source.count).sum();
+			for(int slot : group.destinations){
+				available += menu.getSlot(slot).getItem().getCount();
+				crafts = Math.min(crafts, menu.getSlot(slot).getMaxStackSize(group.stack));
+			}
+			crafts = Math.min(crafts, available/group.destinations.size());
+		}
+		return crafts;
+	}
+	// Tops every input up to `crafts`, from the largest or the smallest stacks first, if all craft-all makes then fits.
+	private static final List<Transfer> allocateCraftAll(AbstractContainerMenu menu, Inventory inventory, CachedRecipe recipe,
+			int crafts, boolean smallestFirst){
+		final List<Slot> storage = storageSlots(menu, inventory);
+		final ItemStack[] contents = storage.stream().map(slot -> slot.getItem().copy()).toArray(ItemStack[]::new);
+		final List<ItemStack> grid = new ArrayList<>();
+		final List<Transfer> transfers = new ArrayList<>();
+		for(Ingredient ingredient : recipe.ingredients){
+			if(ingredient.stack.isEmpty()) continue;
+			final Slot gridSlot = menu.getSlot(ingredient.slot);
+			final int maxStackSize = gridSlot.getMaxStackSize(ingredient.stack);
+			if(crafts > maxStackSize) return null;
+			int count = gridSlot.getItem().getCount();
+			final List<Integer> sources = IntStream.range(0, contents.length).filter(s -> !contents[s].isEmpty()
+					&& contents[s].getCount() <= maxStackSize && ItemStack.isSameItemSameComponents(contents[s], ingredient.stack))
+					.boxed().sorted(Comparator.comparingInt(s -> smallestFirst ? contents[s].getCount() : -contents[s].getCount())).toList();
+			for(int source : sources){
+				if(count >= crafts) break;
+				final int amount = Math.min(crafts-count, contents[source].getCount());
+				final Slot slot = storage.get(source);
+				transfers.add(new Transfer(slot.index, ingredient.slot, contents[source].getCount(), count, maxStackSize, amount,
+						hotbarButton(slot)));
+				contents[source].shrink(amount);
+				count += amount;
+			}
+			if(count < crafts) return null;
+			grid.add(ingredient.stack.copyWithCount(count));
+		}
+		return fitsAfterCraftAll(storage, contents, recipe.keptResult(), grid) ? transfers : null;
+	}
+	// Whole stacks take the fewest clicks; draining the smallest stacks first frees the most slots.
+	private static final ArrayDeque<InvAction> planCraftAll(AbstractContainerMenu menu, Inventory inventory, CachedRecipe recipe, int crafts){
+		return Stream.of(false, true).map(smallestFirst -> allocateCraftAll(menu, inventory, recipe, crafts, smallestFirst))
+				.filter(Objects::nonNull).map(transfers -> {
+					final ArrayDeque<InvAction> clicks = new ArrayDeque<>();
+					for(Transfer transfer : transfers) InventoryTransferPlanner.transferAmount(clicks, transfer.source, transfer.destination,
+							transfer.sourceCount, transfer.destinationCount, transfer.maxStackSize, transfer.amount, transfer.hotbarButton,
+							/*destinationHotbarButton=*/-1, List.of());
+					return clicks;
+				}).min(Comparator.comparingInt(ArrayDeque::size)).orElse(null);
+	}
+	// The server fills a recipe book placement with any item each ingredient accepts (birch planks for oak): the book is
+	// only used while every such item at hand is one the recording used.
+	private static final boolean hasOnlyRecordedVariants(AbstractContainerMenu menu, Inventory inventory, RecipeDisplayEntry entry, CachedRecipe recipe){
+		final List<? extends StackedContents.IngredientInfo<Holder<Item>>> requirements = entry.craftingRequirements().orElseThrow();
+		return Stream.concat(storageSlots(menu, inventory).stream().map(Slot::getItem), gridStacks(menu).stream())
+				.filter(stack -> !stack.isEmpty() && requirements.stream().anyMatch(requirement -> requirement.acceptsItem(stack.getItem().builtInRegistryHolder())))
+				.allMatch(stack -> recipe.ingredients.stream().anyMatch(ingredient -> ingredient.stack.is(stack.getItem())));
+	}
+	// Fills the grid as the recording did: a craft-all take gets as many sets as the inputs allow, any other take one set.
+	// Prefers one recipe book packet over clicks. Null if impossible, or if crafting (or, for craft-all, ever) would overflow
+	// the inventory: a smaller craft-all is not worth the extra clicks.
+	private static final GridFill planGridFill(Minecraft client, AbstractContainerMenu menu, CachedRecipe recipe, boolean craft){
+		final Inventory inventory = client.player.getInventory();
+		final RecipeDisplayEntry entry = findRecipeBookEntry(client, menu, recipe);
+		if(entry != null && hasOnlyRecordedVariants(menu, inventory, entry, recipe)){
+			final List<ItemStack> grid = gridStacks(menu);
+			if(!recipe.craftAll && matchesRecipe(entry.craftingRequirements().orElseThrow(), grid)){
+				// Shift-clicking the result crafts until the smallest input runs out.
+				if(craft && (grid.stream().mapToInt(ItemStack::getCount).min().orElse(0) != 1
+						|| !craftAllFits(menu, inventory, recipe.keptResult()))) return null;
+				return new GridFill(entry, /*place=*/false, /*useMaxItems=*/false, /*placedCount=*/0, null);
+			}
+			final Placement placement = predictPlacement(menu, inventory, entry, recipe.craftAll);
+			if(placement == null || ((craft || recipe.craftAll)
+					&& !fitsAfterCraftAll(placement.storage, placement.contents, recipe.keptResult(), placement.grid))) return null;
+			return new GridFill(entry, placement.changesGrid, recipe.craftAll, placement.changesGrid ? placement.grid.get(0).getCount() : 0, null);
+		}
+		final List<Ingredient> missing = getMissingIngredients(recipe, menu);
+		if(missing == null) return null;
+		if(recipe.craftAll || craft){
+			final int crafts = recipe.craftAll ? maxCrafts(menu, inventory, recipe) : 1;
+			if(crafts == 0 || (!recipe.craftAll && missing.isEmpty()
+					&& gridStacks(menu).stream().mapToInt(ItemStack::getCount).min().orElse(0) > 1)) return null;  // Would craft more than one.
+			final ArrayDeque<InvAction> clicks = planCraftAll(menu, inventory, recipe, crafts);
+			return clicks == null ? null : new GridFill(null, false, false, 0, clicks);
+		}
+		final ArrayDeque<InvAction> clicks = missing.isEmpty() ? new ArrayDeque<>() : planRestock(menu, inventory, recipe, missing);
+		return clicks == null ? null : new GridFill(null, false, false, 0, clicks);
+	}
 	private static final boolean isSafeAnvilMove(AbstractContainerMenu menu, CachedRecipe recipe, Inventory inventory, InvAction click){
 		if(getMissingIngredients(recipe, menu) == null) return false;
 		final ItemStack carried = menu.getCarried();
@@ -468,12 +707,26 @@ public final class KeybindCraftingRestock implements TickListener{
 		final AbstractContainerMenu menu = handledScreen.getMenu();
 		if(!isSameMenu(recipe, menu) || !menu.getCarried().isEmpty()) return;
 
-		final List<Ingredient> missing = getMissingIngredients(recipe, menu);
-		if(missing == null){Main.LOGGER.info("CraftRestock: Current inputs conflict with cached recipe"); return;}
-		if(missing.isEmpty()){finishRestock(client, menu, recipe, craftAfter, bulk, /*restocked=*/false); return;}
-
-		final ArrayDeque<InvAction> clicks = planRestock(menu, client.player.getInventory(), recipe, missing);
-		if(clicks == null || clicks.isEmpty()) return;
+		final ArrayDeque<InvAction> clicks;
+		if(isCraftingGrid(menu.getClass())){
+			final GridFill fill = planGridFill(client, menu, recipe, /*craft=*/craftAfter);
+			if(fill == null){Main.LOGGER.info("CraftRestock: Missing inputs, or the output would not fit"); return;}
+			if(fill.entry != null){
+				if(fill.place) client.gameMode.handlePlaceRecipe(menu.containerId, fill.entry.id(), fill.useMaxItems);
+				if(craftAfter) pendingCraft = new PendingCraft(recipe, menu.containerId, menu.getStateId(),
+						/*requiresServerConfirmation=*/fill.place, bulk, fill.entry, fill.placedCount);
+				return;
+			}
+			clicks = fill.clicks;
+		}
+		else{
+			final List<Ingredient> missing = getMissingIngredients(recipe, menu);
+			if(missing == null){Main.LOGGER.info("CraftRestock: Current inputs conflict with cached recipe"); return;}
+			if(missing.isEmpty()){finishRestock(client, menu, recipe, craftAfter, bulk, /*restocked=*/false); return;}
+			clicks = planRestock(menu, client.player.getInventory(), recipe, missing);
+			if(clicks == null) return;
+		}
+		if(clicks.isEmpty()){finishRestock(client, menu, recipe, craftAfter, bulk, /*restocked=*/false); return;}
 		final boolean[] cancelled = {false};
 		ClickUtils.executeClicks(/*canProceed=*/click->{
 			if(client.player != null && client.player.containerMenu == menu && screen(client) == handledScreen
@@ -486,6 +739,15 @@ public final class KeybindCraftingRestock implements TickListener{
 		}, clicks);
 	}
 
+	private final CachedRecipe selectRecipe(Minecraft client, AbstractContainerMenu menu, boolean bulk){
+		final ArrayDeque<CachedRecipe> history = recipeHistories.get(menu.getClass());
+		if(history == null || history.isEmpty()) return null;
+		if(!Configs.Hotkeys.CRAFT_RESTOCK_SMART.getBooleanValue()) return history.getFirst();
+		final boolean craftingGrid = isCraftingGrid(menu.getClass());
+		return history.stream().filter(recipe -> craftingGrid ? planGridFill(client, menu, recipe, bulk) != null
+				: canRestock(recipe, menu, client.player.getInventory())).findFirst().orElse(null);
+	}
+
 	public final void restockInputSlots(){
 		final Minecraft client = Minecraft.getInstance();
 		if(client.player == null || client.gameMode == null || ClickUtils.hasOngoingClicks()
@@ -493,10 +755,9 @@ public final class KeybindCraftingRestock implements TickListener{
 		if(!(screen(client) instanceof AbstractContainerScreen<?> handledScreen)) return;
 		final AbstractContainerMenu menu = handledScreen.getMenu();
 		if(!menu.getCarried().isEmpty()) return;
-		final CachedRecipe recipe = selectRecipe(menu, client.player.getInventory());
-		if(recipe == null) return;
-
 		final boolean bulk = Configs.Hotkeys.CRAFT_BULK_MODIFIER.getKeybind().isKeybindHeld();
+		final CachedRecipe recipe = selectRecipe(client, menu, bulk);
+		if(recipe == null) return;
 		if(bulk && !canAffordBulk(recipe, client)) return;
 		restock(client, handledScreen, recipe, /*craftAfter=*/bulk, bulk);
 	}
@@ -507,8 +768,10 @@ public final class KeybindCraftingRestock implements TickListener{
 
 	private final void confirmBulkRepeat(int containerId, int stateId, int slot, ItemStack stack){
 		final PendingBulkRepeat repeat = pendingBulkRepeat;
-		if(repeat != null && repeat.clickSent && repeat.containerId == containerId
-				&& repeat.initialStateId != stateId && repeat.inputChanged(slot, stack)) repeat.serverConfirmed = true;
+		if(repeat == null || !repeat.clickSent || repeat.containerId != containerId || repeat.initialStateId == stateId) return;
+		// The server always sends the crafting result once the grid changes, even if the client predicted it.
+		if(repeat.inputChanged(slot, stack) || (isCraftingGrid(repeat.recipe.menuClass)
+				&& slot == repeat.recipe.resultSlot && stack.isEmpty())) repeat.serverConfirmed = true;
 	}
 	// Accessed by: MixinClientPacketListenerCrafting
 	@SuppressWarnings("unused") private final void onServerSlotUpdate(int containerId, int stateId, int slot, ItemStack result){
@@ -535,6 +798,14 @@ public final class KeybindCraftingRestock implements TickListener{
 				&& repeat.initialStateId != menu.getStateId() && repeat.inputChanged(menu)) repeat.serverConfirmed = true;
 	}
 
+	private static final boolean hasPlacedInputs(PendingCraft craft, AbstractContainerMenu menu){
+		if(craft.recipeBookEntry == null) return hasExpectedInputs(craft.recipe, menu);
+		// The server picks the item variants and layout; only the count per slot is known.
+		final List<ItemStack> grid = gridStacks(menu);
+		return matchesRecipe(craft.recipeBookEntry.craftingRequirements().orElseThrow(), grid)
+				&& (craft.placedCount == 0 || grid.stream().allMatch(stack -> stack.getCount() == craft.placedCount));
+	}
+
 	private final void craftWhenReady(Minecraft client){
 		final PendingCraft craft = pendingCraft;
 		if(craft == null || ClickUtils.hasOngoingClicks()) return;
@@ -548,15 +819,28 @@ public final class KeybindCraftingRestock implements TickListener{
 		}
 		final ItemStack result = menu.getSlot(craft.recipe.resultSlot).getItem();
 		if((craft.requiresServerConfirmation && !craft.serverConfirmed) || !isExpectedResult(craft, result)
-				|| !menu.getCarried().isEmpty() || !hasExpectedInputs(craft.recipe, menu)) return;
+				|| !menu.getCarried().isEmpty() || !hasPlacedInputs(craft, menu)) return;
+		final boolean craftingGrid = isCraftingGrid(menu.getClass());
+		if(craftingGrid && !craftAllFits(menu, client.player.getInventory(), craft.recipe.keptResult())){
+			// The server syncs a recipe book placement's grid before the inventory slots it drained.
+			if(++craft.fitWaitTicks < 20) return;
+			pendingCraft = null;
+			Main.LOGGER.info("CraftRestock: Output would not fit in inventory");
+			return;
+		}
 
 		pendingCraft = null;
-		if(craft.bulk) pendingBulkRepeat = new PendingBulkRepeat(craft.recipe, menu);
-		final ArrayDeque<InvAction> clicks = new ArrayDeque<>(List.of(new InvAction(craft.recipe.resultSlot, 0, ActionType.SHIFT_CLICK)));
+		// A craft-one recipe makes one per keypress.
+		if(craft.bulk && (!craftingGrid || craft.recipe.craftAll)) pendingBulkRepeat = new PendingBulkRepeat(craft.recipe, menu);
+		final InvAction take = craftingGrid && craft.recipe.dropOutput
+				? new InvAction(craft.recipe.resultSlot, craft.recipe.craftAll ? 1 : 0, ActionType.THROW)
+				: new InvAction(craft.recipe.resultSlot, 0, ActionType.SHIFT_CLICK);
+		final ArrayDeque<InvAction> clicks = new ArrayDeque<>(List.of(take));
 		ClickUtils.executeClicks(/*canProceed=*/_->{
 			if(client.player == null || client.player.containerMenu != menu || screen(client) != handledScreen
-					|| !menu.getCarried().isEmpty() || !hasExpectedInputs(craft.recipe, menu)
-					|| !isExpectedResult(craft, menu.getSlot(craft.recipe.resultSlot).getItem()) || !canAffordBulk(craft.recipe, client)){
+					|| !menu.getCarried().isEmpty() || !hasPlacedInputs(craft, menu)
+					|| !isExpectedResult(craft, menu.getSlot(craft.recipe.resultSlot).getItem()) || !canAffordBulk(craft.recipe, client)
+					|| (craftingGrid && !craftAllFits(menu, client.player.getInventory(), craft.recipe.keptResult()))){
 				pendingBulkRepeat = null;
 				clicks.clear();
 				return false;
@@ -580,6 +864,7 @@ public final class KeybindCraftingRestock implements TickListener{
 		if(!repeat.serverConfirmed || ClickUtils.hasOngoingClicks()) return;
 		if(!canAffordBulk(repeat.recipe, client)){pendingBulkRepeat = null; return;}
 		if(menu instanceof AnvilMenu && (!menu.getCarried().isEmpty() || !repeat.allConsumedInputsChanged(menu))) return;
+		if(isCraftingGrid(menu.getClass()) && (!menu.getCarried().isEmpty() || !repeat.craftAllConsumed(menu))) return;
 
 		pendingBulkRepeat = null;
 		restock(client, handledScreen, repeat.recipe, /*craftAfter=*/true, /*bulk=*/true);
