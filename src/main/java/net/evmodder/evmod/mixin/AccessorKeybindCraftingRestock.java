@@ -12,4 +12,5 @@ public interface AccessorKeybindCraftingRestock{
 	@Invoker("checkIfCraftAction") void callCheckIfCraftAction(AbstractContainerMenu menu, int slot, int button, ContainerInput action, boolean automated);
 	@Invoker("onServerSlotUpdate") void callOnServerSlotUpdate(int containerId, int stateId, int slot, ItemStack result);
 	@Invoker("onServerContainerContent") void callOnServerContainerContent();
+	@Invoker("onContainerData") void callOnContainerData(int containerId, int id);
 }

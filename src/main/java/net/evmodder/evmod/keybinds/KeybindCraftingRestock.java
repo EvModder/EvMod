@@ -493,4 +493,22 @@ public final class KeybindCraftingRestock implements TickListener{
 		craftWhenReady(client);
 		repeatBulkWhenReady(client);
 	}
+
+	// The server skips slots the client predicted correctly, but always syncs a changed anvil cost (after any slot fixes).
+	// Cost reaching the recipe's level means the server computed the result; cost returning to 0 means it processed the take.
+	private final void confirmAnvilCost(int containerId){
+		final Minecraft client = Minecraft.getInstance();
+		if(client.player == null || !(client.player.containerMenu instanceof AnvilMenu anvil) || anvil.containerId != containerId) return;
+		final PendingCraft craft = pendingCraft;
+		if(craft != null && craft.requiresServerConfirmation && craft.containerId == containerId
+				&& anvil.getCost() == craft.recipe.anvilCost
+				&& isExpectedResult(craft, anvil.getSlot(craft.recipe.resultSlot).getItem())) craft.serverConfirmed = true;
+		final PendingBulkRepeat repeat = pendingBulkRepeat;
+		if(repeat != null && repeat.clickSent && repeat.containerId == containerId && anvil.getCost() == 0) repeat.serverConfirmed = true;
+	}
+
+	// Accessed by: MixinClientPacketListenerCrafting
+	@SuppressWarnings("unused") private void onContainerData(int containerId, int id){
+		confirmAnvilCost(containerId);
+	}
 }
