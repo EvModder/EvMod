@@ -283,7 +283,8 @@ public final class MapHangListener{
 		final String prevName = getCustomNameOrNull(prevMap);
 		final MapItemSavedData state = MapItem.getSavedData(prevMap, world);
 		final Boolean locked = state == null ? null : state.locked;
-		final RelatedMapsData data = MapRelationUtils.getRelatedMapsByName(slots, prevName, prevMap.getCount(), locked, world);
+		final RelatedMapsData data = MapRelationUtils.getRelatedMapsOrSeries(slots, prevName, prevMap.getCount(), locked, world);
+		if(data.seriesTotal() != -1) return data.nextSeriesSlot();
 		data.slots().remove(Integer.valueOf(prevSlot));
 		if(data.slots().isEmpty()){
 			Main.LOGGER.info("MapRestock: getNextSlotByName() found no related named maps ");

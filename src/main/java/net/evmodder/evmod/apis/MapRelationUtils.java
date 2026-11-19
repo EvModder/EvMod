@@ -3,10 +3,15 @@ package net.evmodder.evmod.apis;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import net.evmodder.evmod.Main;
@@ -180,9 +185,112 @@ public abstract class MapRelationUtils{
 		return memoized(namesWithoutArtist, name, n -> removeByArtistAsWritten(canonicalName(n)));
 	}
 
-	public record RelatedMapsData(int prefixLen, int suffixLen, List<Integer> slots){
-		public boolean fits(final String name){return prefixLen+suffixLen <= removeByArtist(name).length();}
+	// A titled series needs a shared label on one side of N/M. With no label, require an
+	// explicit artist and the same separator between the index and title (e.g. "1/4 ~ Title by Artist").
+	private record SeriesKey(int total, String artist, boolean prefix, String label, String work){
+		boolean matches(final SeriesKey other){
+			if(other == null || total != other.total || prefix != other.prefix || !artist.equals(other.artist) || !label.equals(other.label)) return false;
+			if(Objects.equals(work, other.work)) return true;
+			if(work == null || other.work == null || Math.abs(work.length()-other.work.length()) > 1) return false;
+			// Tolerate one typo in the final word. Keep short qualifiers and version numbers distinct.
+			final int start = work.lastIndexOf(' ')+1;
+			if(start == 0 || start != other.work.lastIndexOf(' ')+1 || Math.min(work.length(), other.work.length())-start < 4) return false;
+			final int common = commonPrefixLen(work, other.work);
+			if(common <= start || common + commonSuffixLen(work, other.work) < Math.max(work.length(), other.work.length())-1) return false;
+			return work.substring(start).codePoints().allMatch(Character::isLetter)
+					&& other.work.substring(start).codePoints().allMatch(Character::isLetter);
+		}
+	}
+	private record SeriesTile(int number, SeriesKey prefix, SeriesKey suffix, String title){
+		boolean matches(SeriesKey key){return key.matches(prefix) || key.matches(suffix);}
+		SeriesKey sharedKey(final SeriesTile other){
+			if(suffix != null && suffix.work != null && other.suffix != null && suffix.label.equals(other.suffix.label)){
+				return suffix.matches(other.suffix) ? suffix : null;
+			}
+			if(prefix != null && prefix.equals(other.prefix)) return prefix;
+			return suffix != null && suffix.equals(other.suffix) ? suffix : null;
+		}
+	}
+	private static final Pattern SERIES_INDEX = Pattern.compile("(?<![\\p{L}\\d/.])(\\d{1,6})(?:\\s*/\\s*|\\s+of\\s+)(\\d{1,6})(?![\\p{L}\\d/.])",
+			Pattern.CASE_INSENSITIVE);
+	private static final Pattern SERIES_ARTIST = Pattern.compile("(?<=\\s)"+byAttribRegex+nameListRegex, Pattern.CASE_INSENSITIVE);
+	private static final Pattern SERIES_CREDIT = Pattern.compile("("+nameListRegex+")\\s*(?:\\(([^()]*)\\)?)?|\\[.+\\]|\\(by:?.+\\)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern WORK_DASHES = Pattern.compile("[-–—]");
+	private static final ConcurrentHashMap<String, Optional<SeriesTile>> seriesTiles = new ConcurrentHashMap<>();
+	private static final String SEPARATORS = "-–—:|~";
+	private static final String stripSeparator(final String text, final boolean leading){
+		if(text.isEmpty() || SEPARATORS.indexOf(text.charAt(leading ? 0 : text.length()-1)) == -1) return text;
+		return leading ? text.substring(1).stripLeading() : text.substring(0, text.length()-1).stripTrailing();
+	}
+	private static final SeriesKey seriesKey(int total, String artist, boolean prefix, String label, String title){
+		if(title.isEmpty()) return null;
+		if(label.isEmpty() && !artist.isEmpty()){
+			final char separator = title.charAt(prefix ? 0 : title.length()-1);
+			if(SEPARATORS.indexOf(separator) != -1) return new SeriesKey(total, artist, prefix, String.valueOf(separator), null);
+		}
+		if(label.codePoints().noneMatch(Character::isLetterOrDigit)) return null;
+		// A trailing handle can credit many works of the same size. It can still be a tile title when the prefix matches.
+		if(!prefix && artist.isEmpty()){
+			final String credit = stripSeparator(label, true);
+			final Matcher match = SERIES_CREDIT.matcher(credit);
+			if(match.matches()){
+				final String work = WORK_DASHES.matcher(stripSeparator(title, false)).replaceAll("").toLowerCase(Locale.ROOT);
+				if(work.codePoints().noneMatch(Character::isLetterOrDigit)) return null;
+				if(match.group(2) == null) return new SeriesKey(total, artist, false, credit, work);
+				return new SeriesKey(total, artist, false, match.group(1).strip(), work+" ("+match.group(2)+")");
+			}
+		}
+		return new SeriesKey(total, artist, prefix, label, null);
+	}
+	private static final Optional<SeriesTile> parseSeriesTile(final String rawName){
+		final String name = canonicalName(rawName);
+		final Matcher m = SERIES_INDEX.matcher(name);
+		if(!m.find()) return Optional.empty();
+		final int number = Integer.parseInt(m.group(1)), total = Integer.parseInt(m.group(2));
+		final int start = m.start(), end = m.end();
+		if(total < 2 || number == 0 || number > total || m.find()) return Optional.empty();
+		String before = name.substring(0, start).strip(), after = name.substring(end).strip();
+		// Unlike ordinary map names, "- word" after the index may be the title, not an artist.
+		final Matcher attribution = SERIES_ARTIST.matcher(name);
+		String artist = "";
+		if(attribution.find()){
+			artist = attribution.group().strip();
+			if(attribution.end() <= start) before = (name.substring(0, attribution.start())+name.substring(attribution.end(), start)).strip();
+			else if(attribution.start() >= end){
+				after = (name.substring(end, attribution.start())+name.substring(attribution.end())).strip();
+				if(attribution.end() == name.length()) after = stripSeparator(after, false);
+			}
+			else return Optional.empty();
+		}
+		if(!before.isEmpty() && !after.isEmpty()){
+			final int bracket = "([{<".indexOf(before.charAt(before.length()-1));
+			if(bracket != -1 && ")]}>".charAt(bracket) == after.charAt(0)){
+				before = before.substring(0, before.length()-1).stripTrailing();
+				after = after.substring(1).stripLeading();
+			}
+		}
+		final SeriesKey prefix = seriesKey(total, artist, true, before, after), suffix = seriesKey(total, artist, false, after, before);
+		if(prefix == null && suffix == null) return Optional.empty();
+		final String title = (stripSeparator(before, false)+" "+stripSeparator(after, true)).strip();
+		return Optional.of(new SeriesTile(number, prefix, suffix, title));
+	}
+	private static final SeriesTile seriesTile(final String name){return memoized(seriesTiles, name, MapRelationUtils::parseSeriesTile).orElse(null);}
+
+	public record RelatedMapsData(int prefixLen, int suffixLen, List<Integer> slots, SeriesKey series, int nextSeriesSlot){
+		public RelatedMapsData(int prefixLen, int suffixLen, List<Integer> slots){this(prefixLen, suffixLen, slots, null, -1);}
+		public int seriesTotal(){return series == null ? -1 : series.total;}
+		public boolean sameSeries(final RelatedMapsData other){return series == null ? other.series == null : series.matches(other.series);}
+		public String seriesTitle(final String name){return seriesTile(name).title;}
+		public boolean fits(final String name){
+			if(series == null) return prefixLen+suffixLen <= removeByArtist(name).length();
+			final SeriesTile tile = seriesTile(name);
+			return tile != null && tile.matches(series);
+		}
 		public String posStr(final String name){
+			if(series != null){
+				final SeriesTile tile = seriesTile(name);
+				return tile != null && tile.matches(series) ? String.valueOf(tile.number) : "";
+			}
 			if(prefixLen == -1) return name;
 			final String plain = removeByArtist(name);
 			return prefixLen+suffixLen > plain.length() ? "" : simplifyPosStr(plain.substring(prefixLen, plain.length()-suffixLen));
@@ -337,14 +445,65 @@ public abstract class MapRelationUtils{
 		return new RelatedMapsData(prefixLen, suffixLen, currentRelatedMapSlots);
 	}
 
+	// Do not use this fallback for automatic removal, bulk moves, or grouping image exports.
+	private static final RelatedMapsData getRelatedMapsOrSeries(final List<ItemStack> slots, final String sourceName,
+			final int count, final Boolean locked, final Level world, final boolean forExport){
+		final RelatedMapsData data = getRelatedMapsByName(slots, sourceName, count, locked, world);
+		if(data.prefixLen != -1 || sourceName == null || slots.isEmpty()) return data;
+		final SeriesTile source = seriesTile(sourceName);
+		if(source == null) return data;
+		// A second title for the same number makes the series ambiguous. Identical copies are fine.
+		final HashMap<Integer, String> titles = new HashMap<>();
+		titles.put(source.number, sourceName);
+		final List<Integer> related = new ArrayList<>();
+		SeriesKey key = null;
+		int next = -1, previous = -1;
+		final Iterator<ItemStack> it = slots.iterator();
+		for(int i=0; it.hasNext(); ++i){
+			final ItemStack item = it.next();
+			final Component text = item.getCustomName();
+			if(text == null || !isMapArtWithCount(item, count) || differentLockedState(locked, item, world)) continue;
+			final String name = text.getString();
+			if(name.equals(sourceName)){related.add(i); continue;}
+			final SeriesTile tile = seriesTile(name);
+			if(tile == null) continue;
+			final SeriesKey common = source.sharedKey(tile);
+			if(common == null) continue;
+			// A spelling variant can guide placement, but must leave the ordinary export group intact.
+			if(forExport && common.work != null) return data;
+			if(key != null && !key.equals(common)) return data;
+			key = common;
+			final String other = titles.put(tile.number, name);
+			if(other != null && !other.equals(name)) return data;
+			if(tile.number == source.number+1 && next == -1) next = i;
+			if(tile.number == source.number-1) previous = i;
+			related.add(i);
+		}
+		// The last placed map may have left the hand. A shared key already requires a different tile.
+		return key == null ? data : new RelatedMapsData(0, 0, related, key, next != -1 ? next : previous);
+	}
+
+	public static final RelatedMapsData getRelatedMapsOrSeries(final List<ItemStack> slots, final String sourceName,
+			final int count, final Boolean locked, final Level world){
+		return getRelatedMapsOrSeries(slots, sourceName, count, locked, world, /*forExport=*/false);
+	}
+
+	public static final RelatedMapsData getRelatedMapsForNameExport(final List<ItemStack> candidates, final String sourceName){
+		return getRelatedMapsOrSeries(candidates, sourceName, 1, /*locked=*/null, /*world=*/null, /*forExport=*/true);
+	}
+
 	public static final RelatedMapsData getRelatedMapsByName0(final List<ItemStack> slots, final Level world){
+		return getRelatedMapsByName0(slots, world, false);
+	}
+	public static final RelatedMapsData getRelatedMapsByName0(final List<ItemStack> slots, final Level world, final boolean allowSeries){
 		assert slots != null && !slots.isEmpty();
 		final Component nameText = slots.getFirst().getCustomName();
 		final String name = nameText == null ? null : nameText.getString();
 		if(name == null) return new RelatedMapsData(-1, -1, new ArrayList<>());
 		final MapItemSavedData state = MapItem.getSavedData(slots.getFirst(), world);
 		final Boolean locked = state == null ? null : state.locked;
-		return getRelatedMapsByName(slots, name, slots.getFirst().getCount(), locked, world);
+		return allowSeries ? getRelatedMapsOrSeries(slots, name, slots.getFirst().getCount(), locked, world)
+				: getRelatedMapsByName(slots, name, slots.getFirst().getCount(), locked, world);
 	}
 /*
 	record PosData2D(boolean isSideways, String minPos2, String maxPos2){}

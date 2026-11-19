@@ -87,6 +87,10 @@ public final class CommandExportMapNames{
 	private static final String getCleanedName(final String rawName, final RelatedMapsData data, final boolean keepArtist){
 		// Nothing to cut: the name as written. Otherwise it is cut in the canonical form, which the positions are measured in.
 		if(data.prefixLen() == -1) return (keepArtist ? rawName : MapRelationUtils.removeByArtistAsWritten(rawName)).trim();
+		if(data.seriesTotal() != -1){
+			final String title = data.seriesTitle(rawName);
+			return Configs.Visuals.EXPORT_MAP_KEEP_NAME_STYLE.getBooleanValue() ? MapRelationUtils.asWritten(rawName, title) : title;
+		}
 		final String itemName0 = MapRelationUtils.canonicalName(rawName);
 		String nameWithoutArtist = MapRelationUtils.removeByArtist(itemName0);
 		String prefixStr = nameWithoutArtist.substring(0, data.prefixLen());
@@ -149,8 +153,7 @@ public final class CommandExportMapNames{
 			final MapNameData sourceMap = mapItems.getFirst();
 			final List<ItemStack> candidates = mapItems.stream().filter(sourceMap::canBeRelatedTo)
 					.map(MapNameData::item).toList();
-			final RelatedMapsData data = MapRelationUtils.getRelatedMapsByName(
-					candidates, sourceMap.rawName(), 1, /*locked=*/null, /*world=*/null);
+			final RelatedMapsData data = MapRelationUtils.getRelatedMapsForNameExport(candidates, sourceMap.rawName());
 			if(data.slots().size() <= 1){
 				strippedNames.put(sourceMap.rawName(), getCleanedName(sourceMap.rawName(), data, /*keepArtist=*/false));
 				mapItems.removeFirst();

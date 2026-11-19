@@ -203,7 +203,8 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 	private final boolean isPartOfCurrentAutoPlace(final ItemStack stack){
 		final int hashCode = ItemStack.hashItemAndComponents(stack);
 		if(stacksHashesForCurrentData.contains(hashCode)) return true;
-		final RelatedMapsData data = MapRelationUtils.getRelatedMapsByName0(List.of(lastStack, stack), world);
+		final boolean series = currentData != null && currentData.seriesTotal() != -1;
+		final RelatedMapsData data = MapRelationUtils.getRelatedMapsByName0(List.of(lastStack, stack), world, series);
 		if(data.slots().size() != 2 || data.prefixLen() == -1) return false;  // Not part of the map being autoplaced
 		if(currentData != null && !currentData.fits(stack.getHoverName().getString())) return false;
 		Main.LOGGER.info("AutoPlaceMapArt: Added map itemstack to currentData, name="+stack.getHoverName().getString());
@@ -390,12 +391,12 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 			disableAndReset(); return false;
 		}
 
-		final RelatedMapsData data = MapRelationUtils.getRelatedMapsByName0(List.of(currStack, lastStack), world);
+		final RelatedMapsData data = MapRelationUtils.getRelatedMapsByName0(List.of(currStack, lastStack), world, /*allowSeries=*/true);
 		if(data.slots().size() != 2){
 			Main.LOGGER.info("AutoPlaceMapArt: currIfe and lastIfe are not related");
 			disableAndReset(); return false;
 		}
-		if(data.prefixLen() == -1 || (currentData != null && !currentData.fits(currName))){
+		if(data.prefixLen() == -1 || (currentData != null && (!currentData.sameSeries(data) || !currentData.fits(currName)))){
 			Main.LOGGER.info("AutoPlaceMapArt: unable to predict placement for map names lacking pos data");
 			disableAndReset(); return false;
 		}
@@ -407,27 +408,31 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 			InvUtils.getAllNestedItems(player.getInventory().getNonEquipmentItems().stream()).filter(s -> s.getItem() == Items.FILLED_MAP).forEach(allMapItems::add);
 //			Main.LOGGER.info("AutoPlaceMapArt: all maps in inv: "+(allMapItems.size()-2));
 
-			currentData = MapRelationUtils.getRelatedMapsByName0(allMapItems, player.level());
+			currentData = MapRelationUtils.getRelatedMapsByName0(allMapItems, player.level(), /*allowSeries=*/true);
 			if(currentData.slots().size() <= 3){
 				Main.LOGGER.info("AutoPlaceMapArt: not enough remaining maps in inv to justify enabling AutoPlace");
 				disableAndReset(); return false;
 			}
 			getReachableItemFrames(player, Configs.Generic.MAPART_AUTOPLACE_REACH.getDoubleValue()+2)
 					.stream().map(ItemFrame::getItem).filter(s -> s.getItem() == Items.FILLED_MAP).forEach(allMapItems::add);
-			currentData = MapRelationUtils.getRelatedMapsByName0(allMapItems, player.level());  // More accurate prefix/suffix/etc data
-			if(currentData.prefixLen() == -1){
+			currentData = MapRelationUtils.getRelatedMapsByName0(allMapItems, player.level(), /*allowSeries=*/true);  // More accurate prefix/suffix/etc data
+			// A wider search must not switch series or lose the last placed tile (slot 1).
+			if(currentData.prefixLen() == -1 || !currentData.sameSeries(data)
+					|| (currentData.seriesTotal() != -1 && !currentData.slots().contains(1))){
 				Main.LOGGER.info("AutoPlaceMapArt: nearby map names don't share one position format");
 				disableAndReset(); return false;
 			}
 
 //			Main.LOGGER.info("AutoPlaceMapArt: related maps in inv: "+(currentData.slots().size()-2));
-			final String nameWoArtist = MapRelationUtils.removeByArtist(currName);
-			final String suffixStr = nameWoArtist.substring(nameWoArtist.length()-currentData.suffixLen());
-			Matcher m = pOfSize.matcher(suffixStr);
-			if(posStrIs1D(getPosStrFromItem(currStack)) && m.find()){
-				if(m.group(1).length() > 9){disableAndReset(); return false;}
-				ofSize = Integer.parseInt(m.group(1));
-				Main.LOGGER.info("AutoPlaceMapArt: Detected 'X/SIZE' posStr format, SIZE="+ofSize);
+			if(currentData.seriesTotal() != -1) ofSize = currentData.seriesTotal();
+			else if(posStrIs1D(getPosStrFromItem(currStack))){
+				final String nameWoArtist = MapRelationUtils.removeByArtist(currName);
+				final Matcher m = pOfSize.matcher(nameWoArtist.substring(nameWoArtist.length()-currentData.suffixLen()));
+				if(m.find()){
+					if(m.group(1).length() > 9){disableAndReset(); return false;}
+					ofSize = Integer.parseInt(m.group(1));
+					Main.LOGGER.info("AutoPlaceMapArt: Detected 'X/SIZE' posStr format, SIZE="+ofSize);
+				}
 			}
 		}
 		currPosStr = currentData.posStr(currName);
