@@ -2,9 +2,11 @@ package net.evmodder.evmod.apis;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import net.evmodder.evmod.Main;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -18,11 +20,49 @@ import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 public abstract class MapRelationUtils{
 	public record RelatedMapsData(int prefixLen, int suffixLen, List<Integer> slots){}
 
+	private static final String SMALL_CAPITALS = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ";  // a-z by index; Unicode has no small capital x
+	/** Name text as it is compared and parsed: compatibility characters (styled, fullwidth, circled or superscript
+	 * letters and digits) become their plain forms, the decimal digits of any script become ASCII, and small capitals
+	 * (which Unicode counts as letters of their own) become lowercase. */
+	public static final String canonicalName(final String name){
+		if(name.chars().allMatch(c -> c < 0x80)) return name;
+		final String nfkc = Normalizer.normalize(name, Normalizer.Form.NFKC);
+		StringBuilder ascii = null;
+		for(int i=0; i<nfkc.length();){
+			final int cp = nfkc.codePointAt(i), digit = cp > '9' ? Character.digit(cp, 10) : -1;
+			final int letter = cp < 0x80 ? -1 : SMALL_CAPITALS.indexOf(cp);
+			final int plain = digit != -1 ? '0'+digit : letter != -1 ? 'a'+letter : -1;
+			if(plain != -1 && ascii == null) ascii = new StringBuilder(nfkc.length()).append(nfkc, 0, i);
+			if(ascii != null) ascii.appendCodePoint(plain != -1 ? plain : cp);
+			i += Character.charCount(cp);
+		}
+		return ascii == null ? nfkc : ascii.toString();
+	}
+
 	public static final int commonPrefixLen(String a, String b){
-		int i=0; while(i<a.length() && i<b.length() && a.codePointAt(i) == b.codePointAt(i)) ++i; return i;
+		int i=0; while(i<a.length() && i<b.length() && a.charAt(i) == b.charAt(i)) ++i;
+		if(i > 0 && Character.isHighSurrogate(a.charAt(i-1))) --i;  // Never split a character
+		return i;
 	}
 	public static final int commonSuffixLen(String a, String b){
-		int i=0; while(a.length()-i > 0 && b.length()-i > 0 && a.codePointAt(a.length()-i-1) == b.codePointAt(b.length()-i-1)) ++i; return i;
+		int i=0; while(a.length()-i > 0 && b.length()-i > 0 && a.charAt(a.length()-i-1) == b.charAt(b.length()-i-1)) ++i;
+		if(i > 0 && Character.isLowSurrogate(a.charAt(a.length()-i))) --i;  // Never split a character
+		return i;
+	}
+	/** {@code cut}, a name cut down from the canonical form of {@code raw}, in the characters {@code raw} was written
+	 * with: the start and the end of {@code cut} are swapped for the pieces of {@code raw} they came from. A piece with
+	 * no exact counterpart in {@code raw} (e.g. a character the cut went through) stays canonical. */
+	public static final String asWritten(final String raw, final String cut){
+		final String canonical = canonicalName(raw);
+		if(canonical.equals(raw)) return cut;
+		final int head = commonPrefixLen(cut, canonical), tail = Math.min(commonSuffixLen(cut, canonical), cut.length()-head);
+		final String cutHead = cut.substring(0, head), cutTail = cut.substring(cut.length()-tail);
+		final int[] bounds = IntStream.rangeClosed(0, raw.codePointCount(0, raw.length())).map(i -> raw.offsetByCodePoints(0, i)).toArray();
+		final String rawHead = Arrays.stream(bounds).mapToObj(end -> raw.substring(0, end))
+				.filter(piece -> canonicalName(piece).equals(cutHead)).findFirst().orElse(cutHead);
+		final String rawTail = IntStream.iterate(bounds.length-1, i -> i >= 0, i -> i-1).mapToObj(i -> raw.substring(bounds[i]))
+				.filter(piece -> canonicalName(piece).equals(cutTail)).findFirst().orElse(cutTail);
+		return rawHead + cut.substring(head, cut.length()-tail) + rawTail;
 	}
 	/** Where the number starts in A1 notation, or -1 if the position is not a letter/number pair. */
 	public static int get2dPosCut(final String pos){
@@ -117,10 +157,12 @@ public abstract class MapRelationUtils{
 			"^(.*?(?:"+posStrRegex+").*?)"+attribRegex+nameListRegex+"(.*)$", Pattern.CASE_INSENSITIVE);
 	private static final Pattern artistBeforePosPattern = Pattern.compile(
 			"^(.*)"+attribRegex+nameListRegex+"(.*?(?:"+posStrRegex+").*)$", Pattern.CASE_INSENSITIVE);
-	public static final String removeByArtist(String name){
-		name = artistAfterPosPattern.matcher(name).replaceFirst("$1$2");
-		return artistBeforePosPattern.matcher(name).replaceFirst("$1$2").stripTrailing();
+	/** The name as written, without its artist attribution: for showing or saving a name, not for measuring positions in it. */
+	public static final String removeByArtistAsWritten(final String name){
+		final String noArtist = artistAfterPosPattern.matcher(name).replaceFirst("$1$2");
+		return artistBeforePosPattern.matcher(noArtist).replaceFirst("$1$2").stripTrailing();
 	}
+	public static final String removeByArtist(final String name){return removeByArtistAsWritten(canonicalName(name));}
 
 	public static final boolean isMapArtWithCount(final ItemStack stack, final int count){
 		return stack.getCount() == count && stack.getItem() == Items.FILLED_MAP;

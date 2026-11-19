@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import com.mojang.brigadier.context.CommandContext;
 import net.evmodder.EvLib.util.FileIO;
+import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.Main;
 import net.evmodder.evmod.apis.InvUtils;
 import net.evmodder.evmod.apis.MapRelationUtils;
@@ -84,8 +85,10 @@ public final class CommandExportMapNames{
 	static final String getCleanedName(final String itemName0, final RelatedMapsData data){
 		return getCleanedName(itemName0, data, /*keepArtist=*/true);
 	}
-	private static final String getCleanedName(final String itemName0, final RelatedMapsData data, final boolean keepArtist){
-		if(data.prefixLen() == -1) return (keepArtist ? itemName0 : MapRelationUtils.removeByArtist(itemName0)).trim();
+	private static final String getCleanedName(final String rawName, final RelatedMapsData data, final boolean keepArtist){
+		// Nothing to cut: the name as written. Otherwise it is cut in the canonical form, which the positions are measured in.
+		if(data.prefixLen() == -1) return (keepArtist ? rawName : MapRelationUtils.removeByArtistAsWritten(rawName)).trim();
+		final String itemName0 = MapRelationUtils.canonicalName(rawName);
 		String nameWithoutArtist = MapRelationUtils.removeByArtist(itemName0);
 		String prefixStr = nameWithoutArtist.substring(0, data.prefixLen());
 		String suffixStr = nameWithoutArtist.substring(nameWithoutArtist.length() - data.suffixLen());
@@ -118,7 +121,8 @@ public final class CommandExportMapNames{
 			prefixStr = prefixStr.substring(0, a+1) + (hadSpace ? " " : "");
 			suffixStr = suffixStr.substring(b);
 		}
-		return (prefixStr + suffixStr).trim();
+		final String cleaned = (prefixStr + suffixStr).trim();
+		return Configs.Visuals.EXPORT_MAP_KEEP_NAME_STYLE.getBooleanValue() ? MapRelationUtils.asWritten(rawName, cleaned) : cleaned;
 	}
 
 	private static final MapNameData createMapNameData(final String name){

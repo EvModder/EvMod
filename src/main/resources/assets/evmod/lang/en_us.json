@@ -325,6 +325,8 @@
 	"evmod.config.visuals.comment.exportMapAtomicIdNaming": "Use an atomically increasing number rather than use the ingame item name for the generated .png file.\nUseful for Windows users, where certain characters are prohibitied in filenames",
 	"evmod.config.visuals.name.exportMapImageTileList": "exportMapImageTileList",
 	"evmod.config.visuals.comment.exportMapImageTileList": "Also write a .tsv beside each exported wall image, listing\nevery frame's tile, name, map ID, image, rotation and position",
+	"evmod.config.visuals.name.exportMapKeepNameStyle": "exportMapKeepNameStyle",
+	"evmod.config.visuals.comment.exportMapKeepNameStyle": "Keep a map name's styled characters (fonts, small capitals) in\nexport file names, tab completions and /exportmapnames.\nOff: plain letters and digits wherever a name is shortened",
 
 	// HOTKEYS:
 	"evmod.config.hotkeys.name.openConfigGui": "openConfigGui",

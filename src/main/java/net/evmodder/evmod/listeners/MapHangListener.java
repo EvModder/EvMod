@@ -210,10 +210,12 @@ public final class MapHangListener{
 		return Math.abs(a) > Math.abs(b) ? a : b;
 //		return Math.max(checkComesAfterStrict(posA, posB, posData2d, infoLogs), checkComesAfterStrict(posB, posA, posData2d, /*infoLogs*/false));
 	}
-	public final boolean simpleCanComeAfter(final String name1, final String name2){
+	public final boolean simpleCanComeAfter(String name1, String name2){
 		if(name1 == null && name2 == null) return true;
 		if(name1 == null || name2 == null) return false;
 		if(name1.equals(name2)) return true;
+		name1 = MapRelationUtils.canonicalName(name1);
+		name2 = MapRelationUtils.canonicalName(name2);
 		int a = MapRelationUtils.commonPrefixLen(name1, name2);
 		int b = MapRelationUtils.commonSuffixLen(name1, name2);
 		final int o = a-(Math.min(name1.length(), name2.length())-b);
@@ -311,9 +313,10 @@ public final class MapHangListener{
 			final String prefixStr = nameWoArtist.substring(0, data.prefixLen());
 			final String suffixStr = nameWoArtist.substring(nameWoArtist.length()-data.suffixLen());
 			{
+				final String canonicalName = MapRelationUtils.canonicalName(prevName);
 				String nonPosName = prefixStr + "[XY]" + suffixStr;
-				if(prevName.startsWith(nameWoArtist)) nonPosName += prevName.substring(nameWoArtist.length());
-				else if(prevName.endsWith(nameWoArtist)) nonPosName = nonPosName + prevName.substring(0, prevName.length()-nameWoArtist.length());
+				if(canonicalName.startsWith(nameWoArtist)) nonPosName += canonicalName.substring(nameWoArtist.length());
+				else if(canonicalName.endsWith(nameWoArtist)) nonPosName = nonPosName + canonicalName.substring(0, canonicalName.length()-nameWoArtist.length());
 //				else Main.LOGGER.info("MapRestock: trouble re-attaching artist name (not at start or end)");
 				Main.LOGGER.info("MapRestock: finding posData2d for map '"+nonPosName+"', related names: "+mapNames.size());
 			}
