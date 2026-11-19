@@ -68,7 +68,6 @@ final class InitUtils{
 
 	static final int DUMMY_CLIENT_ID = 67;  // Accessed by: Configs.java (for setting default value)
 	private static final String DUMMY_CLIENT_KEY = "yesyesyes";
-	private static boolean sendPingRequest = true;
 	static final void refreshRemoteServerSender(final RemoteServerSender rms){
 		assert rms != null;
 		final String fullAddress = Configs.Database.ADDRESS.getStringValue();
@@ -83,14 +82,7 @@ final class InitUtils{
 		if(addr == null) return;
 
 		Main.LOGGER.info("RMS settings applied: "+addr+":"+port+", id="+clientId);
-		if(clientId != DUMMY_CLIENT_ID && sendPingRequest){
-			sendPingRequest = false;
-			rms.sendBotMessage(Command.PING, /*udp=*/false, /*timeout=*/5000, /*msg=*/new byte[0],
-				msg->{
-					Main.LOGGER.info("RMS responded to ping: "+(msg == null ? null : new String(msg)));
-					sendPingRequest = true;
-				});
-		}
+		if(clientId != DUMMY_CLIENT_ID) rms.databaseId();  // Identify the database early
 	}
 
 	private static boolean requestedKey = false;

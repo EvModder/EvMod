@@ -3,6 +3,7 @@ package net.evmodder.evmod.apis;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -16,9 +17,14 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
@@ -185,6 +191,7 @@ public abstract class EpearlLookup{
 		catch(NoSuchFileException e){return null;}
 	}
 	private record FileStamp(Object key, long size, FileTime modified){}
+	private static final FileStamp ANY_STAMP = new FileStamp(new Object(), -2, null);  // Remove from the file as it is now
 	private FileStamp fileStamp(String filename) throws IOException{
 		try{
 			final var a = Files.readAttributes(cacheDirectory.resolve(filename), BasicFileAttributes.class);
@@ -261,12 +268,12 @@ public abstract class EpearlLookup{
 		return entries;
 	}
 
-	private final int removeFromClientFile(String filename, HashSet<UUID> keysToRemove, FileStamp expected){
-		if(Files.notExists(cacheDirectory.resolve(filename))) return expected == null ? 0 : -1;
+	private final int removeFromClientFile(String filename, Set<UUID> keysToRemove, FileStamp expected){
+		if(Files.notExists(cacheDirectory.resolve(filename))) return expected == null || expected == ANY_STAMP ? 0 : -1;
 		synchronized(clientFileLock){
 			try(FileChannel _ = lockClientFile(filename)){
 				// Compare under the same lock as the rewrite; another account may have refreshed this pearl.
-				if(!Objects.equals(expected, fileStamp(filename))) return -1;
+				if(expected != ANY_STAMP && !Objects.equals(expected, fileStamp(filename))) return -1;
 				final byte[] data = readClientBytes(filename);
 
 				if(data == null) return 0;
@@ -303,19 +310,111 @@ public abstract class EpearlLookup{
 	protected abstract boolean enableKeyUUID();
 	protected abstract boolean enableKeyXZ();
 
+	/** Keys cached locally that a remote DB has not acknowledged yet (also while it is off or unreachable), per DB
+	 * (its ID). Each DB this cache was submitted to is owed only what it has not acknowledged, so switching back to
+	 * one sends only that; a DB never seen before is owed every known owner. Kept in a sidecar file, so they are submitted
+	 * after a restart. Accounts sharing the directory share it: every write re-reads it, and goes by what it then holds. */
+	private final class PendingStores{
+		private final String filename;
+		private LinkedHashMap<String, LinkedHashSet<UUID>> owed;
+		/** The keys owed to each DB, from the file's bytes: per DB its ID (UTF-8, after a 2-byte length), a 4-byte key count and
+		 * its 16-byte keys. No file, or one that cannot be read, owes nothing: every DB then counts as new and gets everything. */
+		private LinkedHashMap<String, LinkedHashSet<UUID>> decode(byte[] data){
+			final LinkedHashMap<String, LinkedHashSet<UUID>> owed = new LinkedHashMap<>();
+			if(data == null) return owed;
+			final ByteBuffer bb = ByteBuffer.wrap(data);
+			try{
+				while(bb.hasRemaining()){
+					final byte[] name = new byte[bb.getShort() & 0xFFFF];
+					bb.get(name);
+					final LinkedHashSet<UUID> keys = new LinkedHashSet<>();
+					for(int count = bb.getInt(); count > 0; --count) keys.add(new UUID(bb.getLong(), bb.getLong()));
+					owed.put(new String(name, StandardCharsets.UTF_8), keys);
+				}
+			}
+			catch(BufferUnderflowException e){
+				LOGGER.warn("[EPL] Unreadable pending-store file "+filename+": starting over");
+				owed.clear();
+			}
+			return owed;
+		}
+		private FileStamp stamp;  // The file as last read or written here
+		/** Go by the file again if another account has changed it. */
+		void refresh(){
+			try{
+				final FileStamp current = fileStamp(filename);
+				if(Objects.equals(stamp, current)) return;
+				owed = decode(readClientFile(filename));
+				stamp = current;
+			}
+			catch(IOException e){LOGGER.error("[EPL] Unable to check "+filename, e);}
+		}
+		PendingStores(String filename){
+			this.filename = filename;
+			owed = new LinkedHashMap<>();
+			refresh();
+			owed.forEach((db, keys) -> {if(!keys.isEmpty()) LOGGER.info("[EPL] Pearl owners not yet stored in remote DB "+db+": "+keys.size());});
+		}
+		/** Apply {@code change} here and to the file as it is now, then go by the file (with other accounts' changes). */
+		private void update(Consumer<LinkedHashMap<String, LinkedHashSet<UUID>>> change){
+			change.accept(owed);
+			synchronized(clientFileLock){
+				try(FileChannel _ = lockClientFile(filename)){
+					final LinkedHashMap<String, LinkedHashSet<UUID>> stored = decode(readClientBytes(filename));
+					change.accept(stored);
+					owed = stored;
+					final int size = stored.entrySet().stream().mapToInt(db -> 6+db.getKey().getBytes(StandardCharsets.UTF_8).length+16*db.getValue().size()).sum();
+					final ByteBuffer out = ByteBuffer.allocate(size);
+					for(Map.Entry<String, LinkedHashSet<UUID>> db : stored.entrySet()){
+						final byte[] name = db.getKey().getBytes(StandardCharsets.UTF_8);
+						out.putShort((short)name.length).put(name).putInt(db.getValue().size());
+						for(UUID key : db.getValue()) out.putLong(key.getMostSignificantBits()).putLong(key.getLeastSignificantBits());
+					}
+					if(!saveFileBytesAtomic(filename, out.array(), out.position())) LOGGER.error("[EPL] Unable to save "+filename);
+					stamp = fileStamp(filename);
+				}
+				catch(IOException e){LOGGER.error("[EPL] Unable to update "+filename, e);}
+			}
+		}
+		boolean knows(String db){return owed.containsKey(db);}
+		boolean owes(String db, UUID key){
+			final LinkedHashSet<UUID> keys = db == null ? null : owed.get(db);
+			return keys != null && keys.contains(key);
+		}
+		Set<UUID> owedTo(String db){return owed.getOrDefault(db, new LinkedHashSet<>());}
+		/** A new owner, or one to store again: owed to every DB (one never seen before gets every known owner anyway). */
+		void add(UUID key){
+			if(owed.values().stream().anyMatch(keys -> !keys.contains(key))) update(all -> all.values().forEach(k -> k.add(key)));
+		}
+		void acknowledged(String db, UUID key){
+			if(owes(db, key)) update(all -> {final LinkedHashSet<UUID> keys = all.get(db); if(keys != null) keys.remove(key);});
+		}
+		void forget(UUID key){
+			if(owed.values().stream().anyMatch(keys -> keys.contains(key))) update(all -> all.values().forEach(k -> k.remove(key)));
+		}
+		void addDatabase(String db, Collection<UUID> known){update(all -> all.putIfAbsent(db, new LinkedHashSet<>(known)));}
+	}
+
 	private class RSLoadingCache extends LoadingCache<UUID, PearlDataClient>{
 		final String DB_FILENAME;
 		final Command DB_FETCH_COMMAND;
 		final Supplier<Boolean> USE_REMOTE_DB;
 		RemoteServerSender.ServerDescriptor remoteServer(){return server;}
+		/** Owners seen here are owed to the remote DB, even while it is off: singleplayer worlds have none. */
+		boolean multiplayer(){
+			final RemoteServerSender.ServerDescriptor target = remoteServer();
+			return target != null && !target.singleplayer();
+		}
+		/** The remote DB to submit to now (its ID): null while it is off or unset, or has not identified itself yet. */
+		String database(){return remoteSender != null && USE_REMOTE_DB.get() ? remoteSender.databaseId() : null;}
 		final ConcurrentHashMap<UUID, LookupPosition> positions = new ConcurrentHashMap<>();
 		final ConcurrentHashMap<UUID, UUID> updateKeyXZ = new ConcurrentHashMap<>();
-		// Pending/conflicting stores and misses last for the session, never across restarts.
+		// Store state for the session: in flight, retry time or conflict. Unacknowledged keys also persist (remoteNeedsStore).
 		final ConcurrentHashMap<UUID, Long> storeRetryAfter = new ConcurrentHashMap<>();
 		final HashSet<UUID> deleting = new HashSet<>();
 		final HashMap<UUID, Long> deleteRetryAfter = new HashMap<>();
 		final HashMap<UUID, Long> missingSince = new HashMap<>();
-		final HashSet<UUID> remoteNeedsStore = new HashSet<>();
+		final PendingStores remoteNeedsStore;
 		private HashMap<UUID, PearlDataClient> diskEntries;
 		private FileStamp diskStamp = new FileStamp(null, -1, null);
 		private long nextDiskCheck;
@@ -324,6 +423,7 @@ public abstract class EpearlLookup{
 			final long now = System.nanoTime();
 			if(now < nextDiskCheck) return;
 			nextDiskCheck = now+1_000_000_000L;
+			remoteNeedsStore.refresh();
 			synchronized(clientFileLock){
 				try{
 					final FileStamp unlocked = fileStamp(DB_FILENAME);
@@ -336,7 +436,7 @@ public abstract class EpearlLookup{
 						final HashMap<UUID, PearlDataClient> entries = decodeClientFile(bytes);
 						for(UUID key : diskEntries.keySet()) if(!entries.containsKey(key)){
 							remove(key);
-							remoteNeedsStore.remove(key);  // Reobserving an uncached owner will submit it again.
+							remoteNeedsStore.forget(key);  // Reobserving an uncached owner will submit it again.
 						}
 						entries.forEach((key, value)->{
 							if(!value.equals(diskEntries.get(key))){
@@ -356,11 +456,9 @@ public abstract class EpearlLookup{
 			super(loadFromClientFile(dbFilename), PDC_LOADING);
 			DB_FILENAME = dbFilename;
 			DB_FETCH_COMMAND = fetchCommand;
+			remoteNeedsStore = new PendingStores(dbFilename+"_pending");
 			diskEntries = new HashMap<>(getCache());
-			USE_REMOTE_DB = () -> {
-				final var target = remoteServer();
-				return target != null && !target.singleplayer() && dbEnabledCheck.get();
-			};
+			USE_REMOTE_DB = () -> multiplayer() && dbEnabledCheck.get();
 		}
 		@Override protected PearlDataClient load(UUID key){
 			LOGGER.debug("[EpearlLookup] Fetch ownerUUID called for pearlUUID: "+key+" at "+positions.get(key));
@@ -426,10 +524,31 @@ public abstract class EpearlLookup{
 			if(cache != null) synchronized(cache){cache.missingSince.clear();}
 		}
 	}
+	/** Submit one pending owner of this world again. The cleanup scan calls this once a second, and nothing is sent while a
+	 * store is in flight or backing off, so an unreachable database sees about one packet per retry delay. */
+	private void resubmitPending(RSLoadingCache cache){
+		final String database = cache.database();
+		if(database == null || cache.storeRetryAfter.values().stream().anyMatch(at -> at != STORE_CONFLICT)) return;
+		if(!cache.remoteNeedsStore.knows(database)){
+			// It ignores owners it already has.
+			final ArrayList<UUID> known = new ArrayList<>();
+			cache.getCache().forEach((key, pdc) -> {if(pdc.owner() != UUID_404 && pdc.owner() != UUID_LOADING) known.add(key);});
+			LOGGER.info("[EPL] New remote DB "+database+": submitting "+known.size()+" known pearl owners");
+			cache.remoteNeedsStore.addDatabase(database, known);
+		}
+		for(UUID key : cache.remoteNeedsStore.owedTo(database)){
+			final PearlDataClient pdc = cache.getCached(key);
+			if(pdc == null || pdc.owner() == UUID_404 || pdc.owner() == UUID_LOADING || !Objects.equals(pdc.world(), worldId)
+					|| cache.storeRetryAfter.containsKey(key)) continue;  // Or the DB rejected it
+			putPearlOwner(key, pdc, cache.DB_FETCH_COMMAND == Command.DB_PEARL_FETCH_BY_UUID);
+			return;
+		}
+	}
 	private void cleanupPearls(RSLoadingCache cache, Set<UUID> seen, Predicate<PearlDataClient> observable, long now){
 		if(cache == null) return;
 		cache.refreshDisk();
 		synchronized(cache){
+			resubmitPending(cache);
 			int budget = 16;  // Bound network bursts and local disk rewrites per scan, per key type.
 			for(Entry<UUID, PearlDataClient> entry : cache.getCache().entrySet()){
 				final UUID key = entry.getKey();
@@ -456,11 +575,11 @@ public abstract class EpearlLookup{
 						cache.deleting.remove(key);
 						cache.deleteRetryAfter.put(key, now+30_000);
 						if(msg == null || msg.length != 1 || (msg[0] != 0 && msg[0] != (byte)255)) return;
-						// A pearl seen again while deletion was in flight must be re-stored, even if locally cached.
-						cache.remoteNeedsStore.add(key);
 						// A world switch or renewed observation invalidates this client's pending cleanup.
 						final HashSet<UUID> keys = new HashSet<>(); keys.add(key);
 						if(!Objects.equals(cache.missingSince.get(key), since) || cache.getCached(key) != value || removeFromClientFile(cache.DB_FILENAME, keys, expected) < 0){
+							// A pearl seen again while deletion was in flight must be re-stored, even if locally cached.
+							cache.remoteNeedsStore.add(key);
 							cache.missingSince.remove(key);
 							// A remote delete may already have succeeded before another account's newer write was noticed.
 							if(remoteDelete){
@@ -476,7 +595,7 @@ public abstract class EpearlLookup{
 						cache.remove(key);
 						cache.missingSince.remove(key);
 						cache.deleteRetryAfter.remove(key);
-						cache.remoteNeedsStore.remove(key);
+						cache.remoteNeedsStore.forget(key);
 						LOGGER.info("[EPL] Removed absent pearl from local world cache: "+key);
 					}
 				};
@@ -545,19 +664,23 @@ public abstract class EpearlLookup{
 					return;
 				}
 				if(!oldPdc.equals(pdc)){
-					if(remoteSender != null && cache.USE_REMOTE_DB.get() && !Objects.equals(oldPdc.world(), pdc.world())) cache.remoteNeedsStore.add(key);
+					if(cache.multiplayer() && !Objects.equals(oldPdc.world(), pdc.world())) cache.remoteNeedsStore.add(key);
 					if(oldPdc.x() != pdc.x() || oldPdc.z() != pdc.z() || !Objects.equals(oldPdc.world(), pdc.world())) appendToClientFile(cache.DB_FILENAME, key, pdc);
 					cache.put(key, pdc);  // Y bobbing does not append every movement.
 				}
-				if(!cache.remoteNeedsStore.contains(key)) return;
+				if(!cache.remoteNeedsStore.owes(cache.database(), key)) return;
 			}
 			final String DB_FILENAME = cache.DB_FILENAME;
-			if(remoteSender == null || !cache.USE_REMOTE_DB.get()){
+			if(oldPdc == null || oldPdc.owner() == UUID_404){
+				final Long state = cache.storeRetryAfter.get(key);
+				if(state != null && state == STORE_CONFLICT) return;
+				// Persist first: owners survive a DB that is off or unreachable, and stay owed to it until it acknowledges them.
 				appendToClientFile(DB_FILENAME, key, pdc);
 				cache.put(key, pdc);
-				return;
+				if(cache.multiplayer()) cache.remoteNeedsStore.add(key);
 			}
-			// Local persistence confirms the DB was informed; failed/unacknowledged stores must retry after restart.
+			final String database = cache.database();
+			if(database == null) return;  // Off, or still owed until the DB identifies itself
 //		Main.LOGGER.debug("[EpearlLookup] Sending STORE_OWNER("+keyIsUUID+") '"+ownerName+"' for pearl at "+pdc.x+","+pdc.z);
 			final Command cmd = keyIsUUID ? Command.DB_PEARL_STORE_BY_UUID : Command.DB_PEARL_STORE_BY_WYXZ;
 			final ConcurrentHashMap<UUID, Long> storeRetryAfter = cache.storeRetryAfter;
@@ -576,18 +699,19 @@ public abstract class EpearlLookup{
 								storeRetryAfter.remove(key, STORE_PENDING);
 								final PearlDataClient current = cache.getCached(key);
 								if(current != null && current.owner() != UUID_404 && !Objects.equals(current.world(), pdc.world())) return;
-								cache.remoteNeedsStore.remove(key);
+								cache.remoteNeedsStore.acknowledged(database, key);
 								if(msg[0] != 0) LOGGER.info("[EPL] Added pearl UUID to remote DB!");
 								else LOGGER.info("[EPL] Remote DB already contains pearl UUID");
-								// Keep the latest locally observed position; an acknowledgement may describe an older one.
-								if(current == null || current.owner() == UUID_404){
-									appendToClientFile(DB_FILENAME, key, pdc);
-									cache.put(key, pdc);
-								}
 							}
 							else if(Arrays.equals(msg, REMOTE_CONFLICT)){
 								storeRetryAfter.replace(key, STORE_PENDING, STORE_CONFLICT);
-								LOGGER.error("[EPL] Remote DB rejected conflicting owner for "+key+"; not saving the proposed owner");
+								LOGGER.error("[EPL] Remote DB rejected conflicting owner for "+key+"; dropping the unconfirmed local owner");
+								final PearlDataClient current = cache.getCached(key);
+								if(current != null && current.owner().equals(pdc.owner()) && removeFromClientFile(DB_FILENAME, Set.of(key), ANY_STAMP) >= 0){
+									cache.remove(key);
+									cache.remoteNeedsStore.forget(key);
+								}
+								else cache.remoteNeedsStore.acknowledged(database, key);
 							}
 							else{
 								final long retryAt = System.currentTimeMillis()+STORE_RETRY_DELAY_MILLIS;
@@ -627,7 +751,7 @@ public abstract class EpearlLookup{
 				putPearlOwner(key, pdc = new PearlDataClient(pdc.owner(), x, y, z, worldId), keyIsUUID);
 			synchronized(cache){
 				cache.missingSince.remove(key);
-				if(cache.remoteNeedsStore.contains(key)) putPearlOwner(key, pdc, keyIsUUID);
+				if(pdc.owner() != UUID_404 && pdc.owner() != UUID_LOADING && cache.remoteNeedsStore.owes(cache.database(), key)) putPearlOwner(key, pdc, keyIsUUID);
 			}
 			if(!keyIsUUID && pdc.owner() != UUID_404 && pdc.owner() != UUID_LOADING) updateKeyXZ.put(pearlId, key);
 			return pdc;

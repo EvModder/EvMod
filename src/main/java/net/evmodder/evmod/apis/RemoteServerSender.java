@@ -25,6 +25,7 @@ public final class RemoteServerSender{
 	public static final int DEFAULT_PORT = 14441;
 	private static final long RESOLVE_RETRY_NS = 5_000l * 1000000l;
 	private static final long SERVER_ID_TIMEOUT = 5_000l;
+	private static final long DATABASE_ID_RETRY_NS = 15_000l * 1000000l;
 	private static final ScheduledThreadPoolExecutor SERVER_ID_TIMEOUT_EXECUTOR = new ScheduledThreadPoolExecutor(1, task->{
 		final Thread thread = new Thread(task, "EvMod-server-id-timeout");
 		thread.setDaemon(true);
@@ -47,6 +48,11 @@ public final class RemoteServerSender{
 			PacketClient packetClient, int clientId, String clientKey){}
 	private volatile ConnectionState connectionState;
 	private long nextResolveAttemptNs;
+	private record DatabaseId(ConnectionState state, String id){}
+	private volatile DatabaseId databaseId;
+	private final AtomicBoolean pingingDatabase = new AtomicBoolean();
+	private volatile ConnectionState pingedState;
+	private volatile long nextDatabasePingNs;
 
 	private InetAddress resolveAddress(final String remoteAddress){
 		if(remoteAddress == null) return null;
@@ -169,6 +175,7 @@ public final class RemoteServerSender{
 				final long latency = (System.nanoTime()-startNs)/1000000l;
 				if(reply == null){
 					LOGGER.info("RemoteServerSender "+(udp?"UDP":"TCP")+" request "+requestId+" timed out or failed");
+					databaseId = null;  // It may have restarted with other data
 					refreshAddressAfterFailure(state);
 				}
 				else LOGGER.debug("RMS: got "+(udp?"UDP":"TCP")+" reply for request "+requestId
@@ -176,6 +183,35 @@ public final class RemoteServerSender{
 				recv.accept(reply);
 			});
 		}
+	}
+
+	private void pingDatabase(final ConnectionState state){
+		final long now = System.nanoTime();
+		if(state == pingedState && now-nextDatabasePingNs < 0 || !pingingDatabase.compareAndSet(false, true)) return;
+		pingedState = state;
+		nextDatabasePingNs = now+DATABASE_ID_RETRY_NS;
+		try{
+			sendMessage(state, /*serverId=*/0, Command.PING, /*udp=*/false, SERVER_ID_TIMEOUT, new byte[0], reply->{
+				if(reply != null && reply.length == 16){
+					final ByteBuffer bb = ByteBuffer.wrap(reply);
+					final String id = new UUID(bb.getLong(), bb.getLong()).toString();
+					databaseId = new DatabaseId(state, id);
+					LOGGER.info("RMS database ID: "+id);
+				}
+				else if(reply != null) LOGGER.warn("RMS did not report a database ID: "+new String(reply));
+				pingingDatabase.set(false);
+			});
+		}
+		catch(RuntimeException ex){pingingDatabase.set(false); throw ex;}
+	}
+	/** Null until the database has identified itself on the current connection. */
+	public final String databaseId(){
+		final ConnectionState state = currentConnectionState();
+		if(state == null || state.packetClient() == null) return null;
+		final DatabaseId known = databaseId;
+		if(known != null && known.state() == state) return known.id();
+		pingDatabase(state);
+		return null;
 	}
 
 	private String serverCacheKey(final ConnectionState state, final ServerDescriptor server){
