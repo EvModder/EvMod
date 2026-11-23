@@ -4,6 +4,7 @@ import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.nio.file.Files;
@@ -17,6 +18,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -77,7 +84,8 @@ public class MapStateCacher{
 			return ms == null/* || ms.colors == null*/ ? null :
 				new MapStateSerializable(ms.scale, ms.locked,
 						ms.dimension == null ? null : ms.dimension.registry().toString(),
-						ms.dimension == null ? null : ms.dimension.identifier().toString(), ms.colors);
+						ms.dimension == null ? null : ms.dimension.identifier().toString(),
+						ms.locked ? ms.colors : ms.colors.clone());  // An unlocked map is redrawn in place; a cached image must not change
 		}
 		public final MapItemSavedData toMapState(){
 			final ResourceKey<Level> dimension;
@@ -140,25 +148,36 @@ public class MapStateCacher{
 		}
 	}
 
-	private static final boolean saveCacheFile(String server, String cache){
-		final String filename = DIR+server+"/"+cache+".cache";
-		if(unreadableFiles.contains(slotKey(server, cache))) return false;  // Keep the file for recovery rather than replace it
-		final HashMap<?, ?> perServerCache = getInMemCachePerServer(server, cache);
-		if(perServerCache == null || perServerCache.isEmpty()) return new File(filename).delete();
-
+	/** Writes {@code cache} to its file, or deletes the file when the cache is empty. Gives up, leaving the file as it
+	 * was, as soon as {@code superseded} turns true. */
+	private static final boolean writeCacheFile(String server, String filename, HashMap<?, ?> cache, BooleanSupplier superseded){
+		if(cache.isEmpty()) return new File(FileIO.DIR+filename).delete();
 		File dir = new File(FileIO.DIR+DIR);
 		if(!dir.isDirectory()){Main.LOGGER.info("MapStateCacher: Creating dir '"+dir.getName()+"'"); dir.mkdir();}
 		dir = new File(FileIO.DIR+DIR+server);
 		if(!dir.isDirectory()){Main.LOGGER.info("MapStateCacher: Creating dir '"+dir.getName()+"'"); dir.mkdir();}
 		// Write a temporary file and swap it in, so an interrupted save (e.g. the game exiting) leaves the old file intact.
 		final File file = new File(FileIO.DIR+filename), tmp = new File(FileIO.DIR+filename+".tmp");
-		try(ObjectOutputStream oos = new ObjectOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))){
-			oos.writeObject(perServerCache);
+		// The file stream is its own resource: when a superseded write aborts, the object stream's close() throws before closing it.
+		try(FileOutputStream fos = new FileOutputStream(tmp); ObjectOutputStream oos = new ObjectOutputStream(new BufferedOutputStream(fos){
+			@Override public void write(byte[] bytes, int off, int len) throws IOException{
+				if(superseded.getAsBoolean()) throw new InterruptedIOException();
+				super.write(bytes, off, len);
+			}
+		})){
+			oos.writeObject(cache);
 		}
+		catch(InterruptedIOException e){tmp.delete(); return false;}
 		catch(IOException e){Main.LOGGER.error("MapStateCacher: Failed to write "+tmp, e); return false;}
 		try{Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);}
 		catch(IOException e){Main.LOGGER.error("MapStateCacher: Failed to replace "+file, e); return false;}
 		return true;
+	}
+	private static final boolean saveCacheFile(String server, String cache){
+		if(unreadableFiles.contains(slotKey(server, cache))) return false;  // Keep the file for recovery rather than replace it
+		final HashMap<?, ?> perServerCache = getInMemCachePerServer(server, cache);
+		if(perServerCache == null) return false;  // Never loaded: nothing is known about the file, so leave it
+		return writeCacheFile(server, DIR+server+"/"+cache+".cache", perServerCache, () -> false);
 	}
 	@SuppressWarnings("unchecked")
 	private static final HashMap<?, ?> createInMemCacheFromFile(String server, String cache){
@@ -195,6 +214,41 @@ public class MapStateCacher{
 	}
 
 	//====================================================================================================
+	// Slot caches are written on one background thread: a server's container cache can be hundreds of MB, too slow to write
+	// on the render thread at each container close. A write starts at once. A newer save of the same file takes over from
+	// it, dropping the half-written temporary file, so only the newest state is written out however fast saves arrive.
+	// When the game exits, or is killed in a way Java can react to, the writes underway are finished first. A hard kill or
+	// a crash loses at most the saves not yet swapped in; the file itself is always a complete older or newer one.
+	private static final ConcurrentHashMap<String, HashMap<?, ?>> pendingWrites = new ConcurrentHashMap<>();
+	private static final ExecutorService fileWriter = Executors.newSingleThreadExecutor(task -> {
+		final Thread thread = new Thread(task, "EvMod map cache writer");
+		thread.setDaemon(true);
+		return thread;
+	});
+	private static final void writeNewest(String server, String filename){
+		synchronized(pendingWrites){  // One writer per temporary file, also when a save runs on the caller's thread
+			final HashMap<?, ?> newest = pendingWrites.remove(filename);
+			if(newest != null) writeCacheFile(server, filename, newest, () -> pendingWrites.containsKey(filename));
+		}
+	}
+	private static final void finishWrites(){
+		fileWriter.shutdown();  // Queued writes still run; later saves are written by their caller
+		try{if(!fileWriter.awaitTermination(60, TimeUnit.SECONDS)) Main.LOGGER.error("MapStateCacher: Gave up waiting for cache files to be written");}
+		catch(InterruptedException e){Thread.currentThread().interrupt();}
+		synchronized(pendingWrites){}  // Let a save on its caller's thread finish too
+	}
+	static{Runtime.getRuntime().addShutdownHook(new Thread(MapStateCacher::finishWrites, "EvMod map cache flush"));}
+	private static final void saveCacheFileInBackground(String server, String cache){
+		if(unreadableFiles.contains(slotKey(server, cache))) return;  // Keep the file for recovery rather than replace it
+		final HashMap<?, ?> perServerCache = getInMemCachePerServer(server, cache);
+		if(perServerCache == null) return;  // Never loaded: nothing is known about the file, so leave it
+		final String filename = DIR+server+"/"+cache+".cache";
+		// The cached slot lists are never changed once stored, so a shallow copy is a consistent snapshot.
+		if(pendingWrites.put(filename, new HashMap<>(perServerCache)) != null) return;  // Its write is queued and will take this one
+		try{fileWriter.execute(() -> writeNewest(server, filename));}
+		catch(RejectedExecutionException e){writeNewest(server, filename);}  // The game is exiting
+	}
+
 	@SuppressWarnings("unchecked")
 	public static final boolean saveMapStatesByPos(Stream<ItemStack> items, String cache){
 		Minecraft client = Minecraft.getInstance();
@@ -237,10 +291,9 @@ public class MapStateCacher{
 		if(!deleteCache) bySlotPerServer.put(key, serialStates);
 		else if(bySlotPerServer != null) bySlotPerServer.remove(key);
 
-		boolean success = true;
-		if(Configs.Database.MAP_CACHE.getOptionListValue() == OptionMapStateCache.MEMORY_AND_DISK) success &= saveCacheFile(server, cache);
+		if(Configs.Database.MAP_CACHE.getOptionListValue() == OptionMapStateCache.MEMORY_AND_DISK) saveCacheFileInBackground(server, cache);
 		Main.LOGGER.info("MapStateCacher: type="+cache+",stored="+serialStates.size());
-		return success;
+		return true;
 	}
 
 	private static final Object commonCacheLoad(String cache){
