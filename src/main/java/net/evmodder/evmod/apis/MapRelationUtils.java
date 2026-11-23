@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import net.evmodder.evmod.Main;
@@ -63,6 +65,18 @@ public abstract class MapRelationUtils{
 		final String rawTail = IntStream.iterate(bounds.length-1, i -> i >= 0, i -> i-1).mapToObj(i -> raw.substring(bounds[i]))
 				.filter(piece -> canonicalName(piece).equals(cutTail)).findFirst().orElse(cutTail);
 		return rawHead + cut.substring(head, cut.length()-tail) + rawTail;
+	}
+
+	// Relating maps parses each name once per other map it is compared with, and parsing runs several regexes: a wall of
+	// a thousand maps took seconds. Each name is parsed once instead, up to a bound so the memo cannot grow without limit.
+	private static final int MAX_MEMOIZED_NAMES = 1 << 15;
+	private static final <V> V memoized(final ConcurrentHashMap<String, V> memo, final String name, final Function<String, V> parse){
+		final V cached = memo.get(name);
+		if(cached != null) return cached;
+		if(memo.size() >= MAX_MEMOIZED_NAMES) memo.clear();
+		final V parsed = parse.apply(name);
+		memo.put(name, parsed);
+		return parsed;
 	}
 	/** Where the number starts in A1 notation, or -1 if the position is not a letter/number pair. */
 	public static int get2dPosCut(final String pos){
@@ -162,7 +176,10 @@ public abstract class MapRelationUtils{
 		final String noArtist = artistAfterPosPattern.matcher(name).replaceFirst("$1$2");
 		return artistBeforePosPattern.matcher(noArtist).replaceFirst("$1$2").stripTrailing();
 	}
-	public static final String removeByArtist(final String name){return removeByArtistAsWritten(canonicalName(name));}
+	private static final ConcurrentHashMap<String, String> namesWithoutArtist = new ConcurrentHashMap<>();
+	public static final String removeByArtist(final String name){
+		return memoized(namesWithoutArtist, name, n -> removeByArtistAsWritten(canonicalName(n)));
+	}
 
 	public static final boolean isMapArtWithCount(final ItemStack stack, final int count){
 		return stack.getCount() == count && stack.getItem() == Items.FILLED_MAP;

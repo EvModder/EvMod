@@ -41,7 +41,6 @@ import net.evmodder.evmod.Main;
 import net.evmodder.evmod.apis.InvUtils;
 import net.evmodder.evmod.apis.MapRelationUtils;
 import net.evmodder.evmod.apis.MapRelationUtils.RelatedMapsData;
-import net.evmodder.evmod.onTick.UpdateItemFrameContents;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -603,15 +602,17 @@ public final class CommandExportMapImg{
 
 	private final boolean SHOW_ONLY_IF_HAS_AZ = true;
 	private final HashMap<String, String> cmdMapNames = new HashMap<>();
-	private long lastNameComputeTs;
+	private int namedFramesHash;
 	private final Set<String> getNearbyMapNames(final LocalPlayer player){
-		if(!cmdMapNames.isEmpty() && lastNameComputeTs >= UpdateItemFrameContents.lastIFrameMapGroupUpdateTs) return cmdMapNames.keySet();
-		lastNameComputeTs = System.currentTimeMillis();
+		// Suggestions are asked for on every keystroke: relate the maps again only when the named frames nearby change.
+		final List<ItemFrame> namedFrames = getItemFramesWithMaps(player).stream().filter(ife -> ife.getItem().getCustomName() != null).toList();
+		final int framesHash = namedFrames.stream().mapToInt(ife -> 31*ife.getId() ^ ife.getItem().getCustomName().getString().hashCode()).sum();
+		if(!cmdMapNames.isEmpty() && framesHash == namedFramesHash) return cmdMapNames.keySet();
+		namedFramesHash = framesHash;
 		cmdMapNames.clear();
 
 		final HashSet<String> seen = new HashSet<>();
-		Stream<ItemFrame> ifeStream = getItemFramesWithMaps(player).stream()
-				.filter(ife -> ife.getItem().getCustomName() != null);  // Only consider named maps
+		Stream<ItemFrame> ifeStream = namedFrames.stream();  // Only consider named maps
 		if(SHOW_ONLY_IF_HAS_AZ) ifeStream = ifeStream.filter(ife -> ife.getItem().getCustomName().getString().matches(".*[a-zA-Z].*"));
 		ifeStream = ifeStream.filter(ife -> seen.add(ife.getItem().getCustomName().getString()));  // Remove duplicate names
 		final Map<MapWall, List<ItemFrame>> mapWalls = ifeStream.collect(Collectors.groupingBy(
@@ -642,11 +643,10 @@ public final class CommandExportMapImg{
 		return cmdMapNames.keySet();
 	}
 
-	public CommandExportMapImg(final boolean trackFrames){
+	public CommandExportMapImg(){
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, _) -> {
 			final var byName = ClientCommands.argument("map_name", StringArgumentType.greedyString()).executes(this::runCommandForMapName);
-			// Suggestions reuse an existing tracker; image export never starts background scanning itself.
-			if(trackFrames) byName.suggests((ctx, builder) -> {
+			byName.suggests((ctx, builder) -> {
 				final int i = ctx.getInput().lastIndexOf(' ');
 				final String lastArg = i == -1 ? "" : ctx.getInput().substring(i+1);
 				getNearbyMapNames(ctx.getSource().getPlayer()).stream().filter(name -> name.startsWith(lastArg)).forEach(builder::suggest);

@@ -38,7 +38,6 @@ public final class UpdateItemFrameContents implements TickListener{
 
 	// Accessed by: MixinItemFrameRenderer, MixinUpdateItemFrameContentsTracking
 	@SuppressWarnings("unused") private static Vec3 clientRotationNormalized;
-	public static long lastIFrameMapGroupUpdateTs;  // Accessed by: CommandExportMapImg::getNearbyMapNames
 
 	// Accessed by: MixinItemFrameRenderer
 	public static final boolean isHungMultiplePlaces(final UUID colorsId){
@@ -163,8 +162,7 @@ public final class UpdateItemFrameContents implements TickListener{
 		final int currGroupInvHash = MapGroupUtils.getCurrentGroupHash() + UpdateInventoryContents.getMapsInInvHash()
 				+ MapStateCacher.getCachedStatesReplaced();
 		try{
-			if(anyMapGroupUpdate) lastIFrameMapGroupUpdateTs = System.currentTimeMillis();
-			else if(currGroupInvHash == lastGroupInvHash) return;
+			if(!anyMapGroupUpdate && currGroupInvHash == lastGroupInvHash) return;
 		}
 		finally{
 			lastGroupInvHash = currGroupInvHash;

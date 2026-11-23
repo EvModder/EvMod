@@ -167,7 +167,7 @@ public class Main{
 		if(settings.epearlOwners) new CommandPearlRescue(epearlLookup);
 		new CommandEvMod(()->new ConfigGui(configs));
 		new CommandDeletedMapsNearby();
-		new CommandExportMapImg(settings.onTickIframes);
+		new CommandExportMapImg();
 		if(settings.cmdExportMapNames) new CommandExportMapNames();
 		if(settings.cmdMapArtGroup) new CommandMapArtGroup();
 		new CommandMapHashCode();
