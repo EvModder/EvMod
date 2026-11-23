@@ -311,6 +311,8 @@
 	"evmod.config.visuals.name.exportMapImageBorderColor2": "exportMapImageBorderColor2",
 	"evmod.config.visuals.name.exportMapAtomicIdNaming": "exportMapAtomicIdNaming",
 	"evmod.config.visuals.comment.exportMapAtomicIdNaming": "Use an atomically increasing number rather than use the ingame item name for the generated .png file.\nUseful for Windows users, where certain characters are prohibitied in filenames",
+	"evmod.config.visuals.name.exportMapImageTileList": "exportMapImageTileList",
+	"evmod.config.visuals.comment.exportMapImageTileList": "Also write a .tsv beside each exported wall image, listing\nevery frame's tile, name, map ID, image, rotation and position",
 
 	// HOTKEYS:
 	"evmod.config.hotkeys.name.openConfigGui": "openConfigGui",

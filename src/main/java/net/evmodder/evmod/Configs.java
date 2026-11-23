@@ -301,6 +301,7 @@ public final class Configs implements IConfigHandler{
 		public static final ConfigColor EXPORT_MAP_IMG_BORDER_COLOR1 = new ConfigColor("exportMapImageBorderColor1", "#FFFFC864").apply(VISUALS_KEY);  // -14236 Yellow
 		public static final ConfigColor EXPORT_MAP_IMG_BORDER_COLOR2 = new ConfigColor("exportMapImageBorderColor2", "#00322D32").apply(VISUALS_KEY);  // 3288370 Gray
 		public static final ConfigBoolean EXPORT_MAP_IMG_ATOMIC_NAMING = new ConfigBoolean("exportMapAtomicIdNaming", false).apply(VISUALS_KEY);
+		public static final ConfigBoolean EXPORT_MAP_IMG_TILE_LIST = new ConfigBoolean("exportMapImageTileList", false).apply(VISUALS_KEY);
 
 		private static List<IConfigBase> configs;
 		private static final List<IConfigBase> getConfigs(Settings settings){
@@ -344,7 +345,7 @@ public final class Configs implements IConfigHandler{
 					EXPORT_MAP_IMG_UPSCALE,
 					EXPORT_MAP_IMG_BORDER,
 					EXPORT_MAP_IMG_BORDER_COLOR1, EXPORT_MAP_IMG_BORDER_COLOR2));
-			if(settings.enabled(Setting.SHOW_NICHE_CONFIG_SETTINGS)) configs.add(EXPORT_MAP_IMG_ATOMIC_NAMING);
+			if(settings.enabled(Setting.SHOW_NICHE_CONFIG_SETTINGS)) configs.addAll(List.of(EXPORT_MAP_IMG_ATOMIC_NAMING, EXPORT_MAP_IMG_TILE_LIST));
 			return configs;
 		}
 	}

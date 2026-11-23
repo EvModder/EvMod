@@ -10,6 +10,8 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -68,6 +70,8 @@ import net.minecraft.world.phys.Vec3;
 
 public final class CommandExportMapImg{
 	final String MAP_EXPORT_DIR = "mapart_exports/";
+	// Tile list positions count from the export's smallest corner (0 0 0), not the world's.
+	private final boolean TILE_LIST_HIDES_LOCATION = true;
 
 	// Matrix math from the internet:
 	private final void rotate90(byte[] matrix){
@@ -194,6 +198,14 @@ public final class CommandExportMapImg{
 		final int border = BLOCK_BORDER ? 8 : 0;
 		BufferedImage img = new BufferedImage(128*w+border*2, 128*h+border*2, BufferedImage.TYPE_INT_ARGB);
 		if(BLOCK_BORDER) drawBorder(img);
+		// Beside the image: every frame's tile, name and map ID, including maps with no image (e.g. censored)
+		final StringBuilder tiles = !Configs.Visuals.EXPORT_MAP_IMG_TILE_LIST.getBooleanValue() ? null
+				: new StringBuilder("tile_x\ttile_y\tname\tmap_id\thas_image\trotation\tblock_x\tblock_y\tblock_z\n");
+		final List<ItemFrame> framesToOffset = tiles == null || !TILE_LIST_HIDES_LOCATION ? List.of()
+				: mapWall.stream().map(ifeLookup::get).filter(Objects::nonNull).toList();
+		final int originX = framesToOffset.stream().mapToInt(ItemFrame::getBlockX).min().orElse(0);
+		final int originY = framesToOffset.stream().mapToInt(ItemFrame::getBlockY).min().orElse(0);
+		final int originZ = framesToOffset.stream().mapToInt(ItemFrame::getBlockZ).min().orElse(0);
 //		boolean nonRectangularWarningShown = false;
 		for(int i=0; i<h; ++i) for(int j=0; j<w; ++j){
 			ItemFrame ife = ifeLookup.get(mapWall.get(i*w+j));
@@ -206,6 +218,12 @@ public final class CommandExportMapImg{
 				continue;
 			}
 			final MapItemSavedData state = MapItem.getSavedData(ife.getItem(), source.getLevel());
+			final Component tileName = ife.getItem().getCustomName();
+			if(tiles != null) tiles.append(j).append('\t').append(i).append('\t')
+				.append(tileName == null ? "" : tileName.getString().replaceAll("[\\t\\r\\n]", " ")).append('\t')
+				.append(ife.getItem().get(DataComponents.MAP_ID).key()).append('\t').append(state != null).append('\t')
+				.append(ife.getRotation()%4).append('\t')
+				.append(ife.getBlockX()-originX).append('\t').append(ife.getBlockY()-originY).append('\t').append(ife.getBlockZ()-originZ).append('\n');
 			if(state == null){
 				source.sendError(Component.literal("state == null in buildMapImgFile()!"));
 				Main.LOGGER.error("ExportMapImg: state == null in buildMapImgFile()!");
@@ -262,6 +280,10 @@ public final class CommandExportMapImg{
 		if(imgFile.exists()) ++overwritten;
 		try{ImageIO.write(img, "png", imgFile);}
 		catch(IOException e){e.printStackTrace();}
+		if(tiles != null){
+			try{Files.writeString(new File(FileIO.DIR+MAP_EXPORT_DIR+imgName+".tsv").toPath(), tiles, StandardCharsets.UTF_8);}
+			catch(IOException e){Main.LOGGER.error("ExportMapImg: Failed to write the tile list for "+imgName, e);}
+		}
 
 		final Component text = Component.literal("Saved mapwall to ").withColor(16755200).append(
 				Component.literal(relFilePath).withColor(43520).withStyle(ChatFormatting.UNDERLINE)
