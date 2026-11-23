@@ -20,6 +20,8 @@ public final class MapGroupUtils{
 	private static final HashSet<Integer> loadedMapIds = new HashSet<>();
 	// Accessed by: MixinClientPacketListenerMaps
 	private static final HashSet<Integer> nullMapIds = new HashSet<>();
+	// Maps seen in the inventory or a frame (where the server sends an image) still showing a cached one
+	private static final HashSet<Integer> censoredMapIds = new HashSet<>();
 
 	// Accessed by: MixinClientPacketListenerSeenMaps
 	private static final HashMap<byte[], UUID> stateToIdCache = new HashMap<>(), unlockedStateToIdCache = new HashMap<>();
@@ -27,6 +29,9 @@ public final class MapGroupUtils{
 	@SuppressWarnings("unused") private static boolean markMapLoaded(int id){return loadedMapIds.add(id);}
 	public static final void markMapMissing(int id){nullMapIds.add(id);}
 	public static final void markMapAvailable(int id){nullMapIds.remove(id);}
+	// Accessed by: UpdateInventoryContents, UpdateItemFrameContents
+	public static final void markIfCensored(int id, MapItemSavedData state){if(MapStateCacher.hasCacheMarker(state)) censoredMapIds.add(id);}
+	public static final void forgetCensoredMaps(){censoredMapIds.clear();}  // Map IDs mean other maps in the next session
 
 	// Accessed by: MixinClientPacketListenerSeenMaps
 	public static final UUID getCachedIdForMapStateOrNull(MapItemSavedData state){return (state.locked ? stateToIdCache : unlockedStateToIdCache).get(state.colors);}
@@ -62,12 +67,15 @@ public final class MapGroupUtils{
 		}
 		return loadedMaps;
 	}*/
-	public static final Set<UUID> getLegitLoadedMaps(final Level world){  // Accessed by: CommandMapArtGroup
-		Stream<MapItemSavedData> states = loadedMapIds.stream().map(i -> world.getMapData(new MapId(i)))
-				.filter(Objects::nonNull).filter(s -> !MapStateCacher.hasCacheMarker(s));
+	private static final Set<UUID> getGroupableMaps(final Set<Integer> mapIds, final Level world, final boolean cached){
+		Stream<MapItemSavedData> states = mapIds.stream().map(i -> world.getMapData(new MapId(i)))
+				.filter(Objects::nonNull).filter(s -> MapStateCacher.hasCacheMarker(s) == cached);
 		if(Configs.Generic.MAPART_GROUP_UNLOCKED_HANDLING.getOptionListValue() == OptionUnlockedMapHandling.SKIP) states = states.filter(s -> s.locked);
-		return states.map(MapGroupUtils::getIdForMapState).collect(Collectors.toSet());
+		return states.map(MapGroupUtils::getIdForMapState).collect(Collectors.toCollection(HashSet::new));
 	}
+	public static final Set<UUID> getLegitLoadedMaps(final Level world){return getGroupableMaps(loadedMapIds, world, false);}  // Accessed by: CommandMapArtGroup
+	// Maps the server should have sent this session but did not (they still show a cached image)
+	public static final Set<UUID> getCensoredMaps(final Level world){return getGroupableMaps(censoredMapIds, world, true);}  // Accessed by: CommandMapArtGroup
 	public static final void setCurrentGroup(HashSet<UUID> newGroup){
 		currentMapGroup = newGroup;
 		mapsInGroupHash = newGroup == null ? 0 : newGroup.hashCode();

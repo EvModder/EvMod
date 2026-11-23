@@ -64,6 +64,7 @@ public final class UpdateInventoryContents implements TickListener{
 			final MapItemSavedData state = world.getMapData(mapId);
 			if(state != null){
 				MapGroupUtils.markMapAvailable(mapId.id());
+				MapGroupUtils.markIfCensored(mapId.id(), state);
 				inventoryMapGroup.add(MapGroupUtils.getIdForMapState(state));
 			}
 			else{

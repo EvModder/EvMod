@@ -28,6 +28,7 @@
 	"evmod.command.mapartgroup.create.expandedGroup": "Expanded '%s' (ids: %s\u2192%s)",
 	"evmod.command.mapartgroup.create.expandedOtherGroup": "Expanded '%s' (ids: %s\u2192%s) and set as active.",
 	"evmod.command.mapartgroup.create.confirm": "confirm",
+	"evmod.command.mapartgroup.expand.censored": "censored",
 
 	"evmod.command.mapartgroup.insert.invalidArg": "Hold a map or provide its hashcode (UUID)",
 	"evmod.command.mapartgroup.insert.noUpdate": "Group '%s' already contains '%s'",

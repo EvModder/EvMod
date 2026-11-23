@@ -44,7 +44,7 @@ public class CommandMapArtGroup{
 	private static final String FILE_EXT = ".group";
 	private static final String PREFIX = Main.MOD_ID+".command.mapartgroup.";
 	private final int ERROR_COLOR = 16733525/*&c*/, CREATE_COLOR = 5635925/*&a*/, DONE_COLOR = 16755200/*&6*/;  // &2=43520
-	private final String CONFIRM;
+	private final String CONFIRM, CENSORED;
 	private HashSet<UUID> activeGroup;
 	private String activeGroupName;
 
@@ -266,7 +266,8 @@ public class CommandMapArtGroup{
 		}
 		final MapItemSavedData heldState = groups2 == null && cmd == Command.INSERT ? getHeldMapState() : null;
 		if(groups2 != null){
-			if(groups2.length != 1 || (cmd != Command.INSERT && (cmd != Command.CREATE || !CONFIRM.equalsIgnoreCase(groups2[0])))){
+			if(groups2.length != 1 || (cmd != Command.INSERT && (cmd != Command.CREATE || !CONFIRM.equalsIgnoreCase(groups2[0]))
+					&& (cmd != Command.EXPAND || !CENSORED.equals(groups2[0])))){
 				source.sendError(Component.translatable(PREFIX+"create.tooManyArgs").withColor(ERROR_COLOR));
 //				source.sendError(Text.literal("Too many arguments provided").withColor(ERROR_COLOR));
 				return 1;
@@ -290,7 +291,10 @@ public class CommandMapArtGroup{
 					return 1;
 				}
 			}
-			else mapsToAdd = MapGroupUtils.getLegitLoadedMaps(Minecraft.getInstance().player.level());
+			else{
+				mapsToAdd = MapGroupUtils.getLegitLoadedMaps(Minecraft.getInstance().player.level());
+				if(cmd == Command.EXPAND && groups2 != null) mapsToAdd.addAll(MapGroupUtils.getCensoredMaps(Minecraft.getInstance().player.level()));  // expand's censored flag
+			}
 
 			if(mapsToAdd.isEmpty()){
 				source.sendError(Component.translatable(PREFIX+"create.noMapsFound").withColor(ERROR_COLOR));
@@ -418,6 +422,7 @@ public class CommandMapArtGroup{
 
 	public CommandMapArtGroup(){
 		CONFIRM = Component.translatableWithFallback(PREFIX+"create.confirm", "confirm").getString();
+		CENSORED = Component.translatableWithFallback(PREFIX+"expand.censored", "censored").getString();
 		final String defaultGroupName = Configs.Generic.MAPART_GROUP_DEFAULT.getStringValue();
 		if(!defaultGroupName.isBlank()){
 			Main.LOGGER.info("[MapArtGroup] Loading default group: "+defaultGroupName);
@@ -468,7 +473,20 @@ public class CommandMapArtGroup{
 						)
 					)
 				)
-				.then(oneGroupSubcommand(Command.EXPAND))
+				.then(
+					ClientCommands.literal(Command.EXPAND.translation)
+					.then(
+						ClientCommands.argument("group", SepStringArgumentType.word(' '))
+						.suggests((ctx, builder) -> getGroupNameSuggestions(ctx, builder, /*newGroup=*/false))
+						.executes(ctx -> runCommand(asTextListener(ctx.getSource()), Command.EXPAND,
+								ctx.getArgument("group", String.class).split("[,+]"), /*groups2=*/null))
+						.then(
+							ClientCommands.literal(CENSORED)  // Also add maps the server should have sent but did not
+							.executes(ctx -> runCommand(asTextListener(ctx.getSource()), Command.EXPAND,
+									ctx.getArgument("group", String.class).split("[,+]"), new String[]{CENSORED}))
+						)
+					)
+				)
 				.then(
 					ClientCommands.literal(Command.INSERT.translation)
 					.then(

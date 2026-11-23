@@ -77,7 +77,7 @@ public final class UpdateItemFrameContents implements TickListener{
 			else{
 				state = ife.level().getMapData(mapId);
 				if(state == null) MapGroupUtils.markMapMissing(mapId.id());
-				else MapGroupUtils.markMapAvailable(mapId.id());
+				else{MapGroupUtils.markMapAvailable(mapId.id()); MapGroupUtils.markIfCensored(mapId.id(), state);}
 			}
 			final UUID colorsId = state == null ? null : MapGroupUtils.getIdForMapState(state);
 			final XYZD xyzd = new XYZD(ife.getBlockX(), ife.getBlockY(), ife.getBlockZ(), ife.getNearestViewDirection().ordinal(), ife.level().hashCode());
