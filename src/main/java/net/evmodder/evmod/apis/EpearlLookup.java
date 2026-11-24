@@ -193,6 +193,7 @@ public abstract class EpearlLookup{
 		catch(NoSuchFileException e){return null;}
 	}
 	private byte[] readClientFile(String filename){
+		if(Files.notExists(cacheDirectory.resolve(filename))) return null;  // Nothing to read; locking would create the directory
 		synchronized(clientFileLock){
 			try(FileChannel _ = lockClientFile(filename)){return readClientBytes(filename);}
 			catch(IOException e){LOGGER.error("[EPL] Unable to read cache "+filename, e); return null;}
@@ -261,6 +262,7 @@ public abstract class EpearlLookup{
 	}
 
 	private final int removeFromClientFile(String filename, HashSet<UUID> keysToRemove, FileStamp expected){
+		if(Files.notExists(cacheDirectory.resolve(filename))) return expected == null ? 0 : -1;
 		synchronized(clientFileLock){
 			try(FileChannel _ = lockClientFile(filename)){
 				// Compare under the same lock as the rewrite; another account may have refreshed this pearl.
@@ -324,7 +326,9 @@ public abstract class EpearlLookup{
 			nextDiskCheck = now+1_000_000_000L;
 			synchronized(clientFileLock){
 				try{
-					if(Objects.equals(diskStamp, fileStamp(DB_FILENAME))) return;
+					final FileStamp unlocked = fileStamp(DB_FILENAME);
+					if(Objects.equals(diskStamp, unlocked)) return;
+					if(unlocked == null && diskEntries.isEmpty()){diskStamp = null; return;}  // Still no file: nothing to lock or read
 					try(FileChannel _ = lockClientFile(DB_FILENAME)){
 						final FileStamp stamp = fileStamp(DB_FILENAME);
 						final byte[] bytes = readClientBytes(DB_FILENAME);
@@ -509,7 +513,8 @@ public abstract class EpearlLookup{
 	public EpearlLookup(RemoteServerSender rms, Logger logger){this(rms, logger, Paths.get(FileIO.DIR));}
 	protected EpearlLookup(RemoteServerSender rms, Logger logger, Path directory){
 		// Share the directory (including .locks), not individual files: atomic replacement breaks file symlinks.
-		try{Files.createDirectories(directory); cacheDirectory = directory.toRealPath();}
+		// The first write creates it; until then nothing is put on disk.
+		try{cacheDirectory = Files.exists(directory) ? directory.toRealPath() : directory.toAbsolutePath().normalize();}
 		catch(IOException e){throw new UncheckedIOException("Unable to open pearl cache directory", e);}
 		remoteSender = rms;
 		LOGGER = logger;
