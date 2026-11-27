@@ -252,6 +252,8 @@
 	"evmod.config.visuals.name.staticEntityRenderLimit": "staticEntityRenderLimit",
 	"evmod.config.visuals.comment.staticEntityRenderLimit": "Maximum number of nearest item frames to render.\nIncludes loaded and cached frames; 0 disables the limit.\nSetting both range and limit to 0 uses vanilla/Sodium behavior.",
 
+	"evmod.config.visuals.name.mapImageInSlots": "mapImageInSlots",
+	"evmod.config.visuals.comment.mapImageInSlots": "Draw a filled map's image over its item icon in slots",
 	"evmod.config.visuals.name.mapHighlightInIFrame": "enableMapHighlights: iFrames",
 	"evmod.config.visuals.comment.mapHighlightInIFrame": "Enable highlights for maps in iFrames",
 	"evmod.config.visuals.name.mapHighlightInContainerName": "enableMapHighlights: Containers",

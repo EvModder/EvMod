@@ -15,6 +15,7 @@ map.iframe_visuals: true                  # Exposes toggles for highlights, name
 map.highlights.containers: true           # Highlight container titles; uses inventory/iFrame/container scans
 map.highlights.hotbar: true               # Highlight the selected name above the hotbar; uses iFrame scans
 map.highlights.tooltips: true             # Highlight hovered item names; uses inventory/iFrame/container scans
+map.image_in_slots: true                  # Draw a map's image over its item icon; skipped while the mod "Map in Slot" is installed
 map.state_cache: true                     # Retain map previews in memory or on disk, by name, ID, or inventory/container slot
 map.track_inventory: true                 # Note: other enabled map settings may keep tracking active even when false
 map.hand_restock_on_place: true           # Uses inventory/iFrame scans

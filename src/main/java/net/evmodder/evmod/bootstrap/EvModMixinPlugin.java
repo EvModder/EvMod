@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import net.evmodder.evmod.Setting;
 import net.evmodder.evmod.Settings;
+import net.fabricmc.loader.api.FabricLoader;
 
 /** Select hooks before their target classes load; do not reference Main, Minecraft, or GUI configs here. */
 public final class EvModMixinPlugin implements IMixinConfigPlugin{
@@ -46,6 +47,7 @@ public final class EvModMixinPlugin implements IMixinConfigPlugin{
 			case "MixinAbstractContainerScreenTitle" -> settings.enabled(Setting.MAP_SCAN_CONTAINERS);
 			case "MixinAbstractContainerScreenGhostItems" -> settings.enabled(Setting.GHOST_ITEM_FIX);
 			case "MixinHudMap" -> settings.enabled(Setting.MAP_HUD);
+			case "MixinGuiGraphicsMapInSlot" -> settings.enabled(Setting.MAP_IN_SLOT) && !FabricLoader.getInstance().isModLoaded("map-in-slot");
 			case "MixinHudRepairCost" -> settings.enabled(Setting.REPAIR_COST_TOOLTIP);
 			case "MixinAbstractContainerMenu" -> settings.enabled(Setting.MAP_ACTIONS);
 			case "AccessorWidgetListConfigOptions", "MixinWidgetConfigOption" -> settings.usesCustomWidgets();

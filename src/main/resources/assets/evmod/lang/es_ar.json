@@ -242,6 +242,8 @@
 	"evmod.config.visuals.name.staticEntityRenderLimit": "staticEntityRenderLimit",
 	"evmod.config.visuals.comment.staticEntityRenderLimit": "Máximo de marcos más cercanos para renderizar.\nIncluye marcos cargados y en caché; 0 desactiva el límite.\nRango y límite en 0 usan el comportamiento de vanilla/Sodium.",
 
+	"evmod.config.visuals.name.mapImageInSlots": "mapImageInSlots",
+	"evmod.config.visuals.comment.mapImageInSlots": "Dibuja la imagen de un mapa sobre su ícono en los slots",
 	"evmod.config.visuals.name.mapHighlightInIFrame": "destaca mapas en marcos de item",
 	"evmod.config.visuals.comment.mapHighlightInIFrame": "Enable highlights for maps in iFrames",
 	"evmod.config.visuals.name.mapHighlightInContainerName": "Destaca mapas en el nombre del contenedor",

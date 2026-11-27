@@ -258,6 +258,8 @@ public final class Configs implements IConfigHandler{
 		public static final ConfigInteger STATIC_ENTITY_RENDER_RANGE = new ConfigInteger("staticEntityRenderRange", 0, 0, 10_000_000).apply(VISUALS_KEY);
 		public static final ConfigInteger STATIC_ENTITY_RENDER_LIMIT = new ConfigInteger("staticEntityRenderLimit", 16_000, 0, 1_000_000).apply(VISUALS_KEY);
 
+		public static final ConfigBoolean MAP_IN_SLOT = new ConfigBoolean("mapImageInSlots", true).apply(VISUALS_KEY);
+
 		public static final ConfigBoolean MAP_HIGHLIGHT_IFRAME = new ConfigBoolean("mapHighlightInIFrame", true).apply(VISUALS_KEY);
 		public static final ConfigBoolean MAP_HIGHLIGHT_CONTAINER_NAME = new ConfigBoolean("mapHighlightInContainerName", true).apply(VISUALS_KEY);
 		public static final ConfigBoolean MAP_HIGHLIGHT_TOOLTIP = new ConfigBoolean("mapHighlightInTooltip", true).apply(VISUALS_KEY);
@@ -316,6 +318,7 @@ public final class Configs implements IConfigHandler{
 			}
 			if(settings.enabled(Setting.MAP_SCAN_IFRAMES)) configs.add(INVIS_IFRAMES);
 			if(settings.enabled(Setting.STATIC_ENTITY_RENDERING)) configs.addAll(List.of(STATIC_ENTITY_RENDER_RANGE, STATIC_ENTITY_RENDER_LIMIT));
+			if(settings.enabled(Setting.MAP_IN_SLOT)) configs.add(MAP_IN_SLOT);
 			if(settings.tooltipMapHighlights || settings.onTickIframes || settings.onTickContainer){
 				if(settings.enabled(Setting.MAP_SCAN_IFRAMES)) configs.add(MAP_HIGHLIGHT_IFRAME);
 				else MAP_HIGHLIGHT_IFRAME.setBooleanValue(false);

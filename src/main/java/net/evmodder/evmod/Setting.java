@@ -11,6 +11,7 @@ public enum Setting{
 	MAP_SCAN_CONTAINERS("map.highlights.containers", true, "on_tick.container"),
 	MAP_HUD("map.highlights.hotbar", true, null),
 	MAP_NAME_COLORS("map.highlights.tooltips", true, "tooltip.map_highlights"),
+	MAP_IN_SLOT("map.image_in_slots", true, null),
 	MAP_CACHE("map.state_cache", true, null),
 	MAP_SCAN_INVENTORY("map.track_inventory", true, "on_tick.inventory"),
 	MAP_PLACE_HAND_RESTOCK("map.hand_restock_on_place", true, "placement_helper.mapart"),
