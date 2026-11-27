@@ -5,6 +5,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.apis.MapGroupUtils;
 import net.evmodder.evmod.apis.MapStateCacher;
@@ -27,6 +29,9 @@ public final class UpdateItemFrameContents implements TickListener{
 	private static final HashMap<UUID, HashSet<XYZD>> iFrameMapGroup = new HashMap<>();  // colorsId -> {HangLocs}
 	private static int lastGroupInvHash, numLoadedIfes;
 	private static ClientLevel lastLevel;
+	// What each frame held when last scanned: frames never move, so one with the same stack, locked image and tracking is skipped.
+	private record Scanned(ItemStack stack, MapId mapId, MapItemSavedData state, boolean tracked, UUID colorsId){}
+	private static final Int2ObjectOpenHashMap<Scanned> scannedFrames = new Int2ObjectOpenHashMap<>();  // Entity ID -> contents
 
 	public enum Highlight{INV_OR_NESTED_INV, NOT_IN_CURR_GROUP, CENSORED, MULTI_HUNG, UNLOCKED_OR_UNNAMED};  // Accessed by: MixinItemFrameRenderer
 	// Accessed by: MixinItemFrameRenderer, MixinUpdateItemFrameContentsTracking
@@ -67,22 +72,31 @@ public final class UpdateItemFrameContents implements TickListener{
 
 	private static final boolean scanIFrameContents(final List<ItemFrame> ifes, final double trackingDistSq, final Vec3 centerPos){
 		boolean anyMapGroupUpdate = false;
+		if(scannedFrames.size() > 2*ifes.size()+64){  // Forget frames that have since unloaded
+			final IntOpenHashSet loaded = new IntOpenHashSet(ifes.size());
+			ifes.forEach(ife -> loaded.add(ife.getId()));
+			scannedFrames.keySet().retainAll(loaded);
+		}
 		for(final ItemFrame ife : ifes){
 			final ItemStack stack = ife.getItem();
 			assert stack != null;
-			final MapId mapId = stack.get(DataComponents.MAP_ID);
-			final MapItemSavedData state;
-			if(mapId == null) state = null;
-			else{
-				state = ife.level().getMapData(mapId);
+			final Scanned last = scannedFrames.get(ife.getId());
+			final MapId mapId = last != null && last.stack == stack ? last.mapId : stack.get(DataComponents.MAP_ID);
+			final MapItemSavedData state = mapId == null ? null : ife.level().getMapData(mapId);
+			final boolean tracked = trackingDistSq == 0 || centerPos.distanceToSqr(ife.getBlockX(), ife.getBlockY(), ife.getBlockZ()) <= trackingDistSq;
+			// Compared inline: mixins on this method need colorsId to be its only UUID local.
+			if(last != null && last.stack == stack && last.state == state && last.tracked == tracked && (state == null || (state.locked
+					&& last.colorsId == MapGroupUtils.getCachedIdForMapStateOrNull(state)))) continue;
+			if(mapId != null){
 				if(state == null) MapGroupUtils.markMapMissing(mapId.id());
 				else{MapGroupUtils.markMapAvailable(mapId.id()); MapGroupUtils.markIfCensored(mapId.id(), state);}
 			}
 			final UUID colorsId = state == null ? null : MapGroupUtils.getIdForMapState(state);
+			scannedFrames.put(ife.getId(), new Scanned(stack, mapId, state, tracked, colorsId));
 			final XYZD xyzd = new XYZD(ife.getBlockX(), ife.getBlockY(), ife.getBlockZ(), ife.getNearestViewDirection().ordinal(), ife.level().hashCode());
 			final UUID oldColorsIdForXYZD = colorsId != null ? hangLocsReverse.put(xyzd, colorsId) : hangLocsReverse.remove(xyzd);
 			if(colorsId != null){
-				if(trackingDistSq == 0 || centerPos.distanceToSqr(xyzd.x, xyzd.y, xyzd.z) <= trackingDistSq){
+				if(tracked){
 					anyMapGroupUpdate |= iFrameMapGroup.computeIfAbsent(colorsId, (UUID _) -> new HashSet<XYZD>()).add(xyzd);
 				}
 //				if(oldColorsIdForXYZ == null) Main.LOGGER.info("IFHU: Added map at xyzd");
@@ -132,6 +146,7 @@ public final class UpdateItemFrameContents implements TickListener{
 			lastLevel = client.level;
 			hangLocsReverse.clear(); iFrameMapGroup.clear();
 			highlightedIFrames.clear(); hasLabelCache.clear(); displayNameCache.clear();
+			scannedFrames.clear();
 		}
 
 //		final boolean anyHangLocUpdate = client.world.getEntitiesByClass(ItemFrameEntity.class,

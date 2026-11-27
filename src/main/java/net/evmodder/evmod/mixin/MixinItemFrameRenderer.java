@@ -2,6 +2,7 @@ package net.evmodder.evmod.mixin;
 
 import static net.evmodder.evmod.compat.MinecraftCompat.isHudHidden;
 
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -35,7 +36,7 @@ abstract class MixinItemFrameRenderer<T extends ItemFrame>{
 	private final Minecraft client = Minecraft.getInstance();
 
 	private final boolean isSemiTransparent(final MapItemSavedData state){
-		return state != null && state.colors != null && MapColorUtils.isSemiTransparent(state.colors);
+		return state != null && state.colors != null && MapColorUtils.isSemiTransparent(state);
 	}
 	private final boolean shouldBeInvis(final ItemFrameRenderState ifers){
 		switch((OptionInvisIframes)Configs.Visuals.INVIS_IFRAMES.getOptionListValue()){
@@ -62,13 +63,12 @@ abstract class MixinItemFrameRenderer<T extends ItemFrame>{
 	}
 
 	//? >=26.1 {
-	@Inject(method="extractRenderState", at=@At("TAIL"))
+	// Before vanilla reads isInvisible, so it skips building the frame's block model.
+	@Inject(method="extractRenderState", at=@At(value="FIELD", opcode=Opcodes.GETFIELD,
+			target="Lnet/minecraft/client/renderer/entity/state/ItemFrameRenderState;isInvisible:Z"))
 	private final void disableItemFrameFrameRenderingWhenHoldingMaps(
 			T _0, ItemFrameRenderState ifers, float _1, CallbackInfo _2){
-		if(shouldBeInvis(ifers)){
-			ifers.isInvisible = true;
-			ifers.frameModel.clear();
-		}
+		if(shouldBeInvis(ifers)) ifers.isInvisible = true;
 	}
 	//?}
 	//? 1.21.11 {

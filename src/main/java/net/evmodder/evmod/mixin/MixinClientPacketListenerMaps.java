@@ -20,6 +20,7 @@ abstract class MixinClientPacketListenerMaps{
 	private void updateMapState(final ClientboundMapItemDataPacket packet, final CallbackInfo _ci){
 		final MapItemSavedData state = Minecraft.getInstance().level.getMapData(packet.mapId());
 		assert state != null && state.colors.length == 128*128;
+		MapColorUtils.imageChanged(state);
 		final int id = packet.mapId().id();
 		if(AccessorMapGroupUtils.callMarkMapLoaded(id))
 			if(MapColorUtils.isFullyTransparent(state.colors))

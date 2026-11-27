@@ -5,6 +5,7 @@ import static net.evmodder.evmod.compat.MinecraftCompat.sendOverlay;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -19,6 +20,12 @@ public abstract class MapColorUtils{
 		for(byte b : colors){t = (0<=b && b<=3); trans |= t; notTrans |= !t;}
 		return trans && notTrans;
 	}
+	// Asked per hung map per frame, and a scan reads all 16384 pixels: kept until the server resends the map.
+	private static final WeakHashMap<MapItemSavedData, Boolean> semiTransparentMaps = new WeakHashMap<>();
+	public static final boolean isSemiTransparent(final MapItemSavedData state){
+		return semiTransparentMaps.computeIfAbsent(state, s -> isSemiTransparent(s.colors));
+	}
+	public static final void imageChanged(final MapItemSavedData state){semiTransparentMaps.remove(state);}  // Accessed by: MixinClientPacketListenerMaps
 	public static final UUID FULLY_TRANSPARENT_COLORS_ID;
 	static{
 		final MapItemSavedData ms = MapItemSavedData.createForClient((byte)0, true, null);
