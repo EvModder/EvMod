@@ -473,7 +473,8 @@ public final class KeybindCraftingRestock implements TickListener{
 
 	private final void repeatBulkWhenReady(Minecraft client){
 		final PendingBulkRepeat repeat = pendingBulkRepeat;
-		if(repeat == null || !repeat.serverConfirmed || ClickUtils.hasOngoingClicks()) return;
+		if(repeat == null) return;
+		// Checked before the confirmation: a repeat whose screen closed must not wait for a later container with the same ID.
 		if(client.player == null || !(screen(client) instanceof AbstractContainerScreen<?> handledScreen)){
 			pendingBulkRepeat = null; return;
 		}
@@ -481,6 +482,7 @@ public final class KeybindCraftingRestock implements TickListener{
 		if(repeat.recipe.menuClass != menu.getClass() || repeat.containerId != menu.containerId){
 			pendingBulkRepeat = null; return;
 		}
+		if(!repeat.serverConfirmed || ClickUtils.hasOngoingClicks()) return;
 		if(!canAffordBulk(repeat.recipe, client)){pendingBulkRepeat = null; return;}
 
 		pendingBulkRepeat = null;
