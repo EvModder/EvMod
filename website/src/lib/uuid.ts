@@ -1,7 +1,7 @@
 /**
  * UUID + map-hash utilities.
- * Exports: `UUID_RE`, `parseDashedUuid`, `dashedUuidFromLongs`, `nameUUIDFromBytes`,
- * `setLockedBit`, `clearLockedBit`, `parseUUIDs`, `uuidsToBytes`, `parseImageUUIDs`, `DashedUuid`.
+ * Exports: `UUID_RE`, `parseDashedUuid`, `dashedUuidFromLongs`, `mapColorsToUuid`,
+ * `parseUUIDs`, `uuidsToBytes`, `parseImageUUIDs`, `DashedUuid`.
  */
 import { md5 } from "@/lib/md5";
 import { parseMapDataFromImageData } from "@/lib/mapColors";
@@ -29,21 +29,14 @@ export const dashedUuidFromLongs = (mostSigBits: number | bigint, leastSigBits: 
   return `${a.slice(0, 8)}-${a.slice(8, 12)}-${a.slice(12, 16)}-${b.slice(0, 4)}-${b.slice(4)}` as DashedUuid;
 };
 
-export const nameUUIDFromBytes = (bytes: Uint8Array): DashedUuid => {
-  const hash = md5(bytes);
-  hash[6] = (hash[6] & 0x0f) | 0x30;
-  hash[8] = (hash[8] & 0x3f) | 0x80;
+/** A map's ID as the mod computes it (`MapGroupUtils.getIdForMapState`). */
+export const mapColorsToUuid = (colors: Uint8Array, locked: boolean): DashedUuid => {
+  const hash = md5(colors.map(c => (c < 4 ? 0 : c)));  // every transparent shade hashes as 0
+  hash[6] = (hash[6] & 0x0f) | 0x30;  // UUID.nameUUIDFromBytes: version 3
+  hash[8] = (hash[8] & 0x3f) | 0x80;  // IETF variant
+  hash[7] = (hash[7] & 0xfe) | Number(locked);  // lowest bit of the most significant long
   return formatUuid(hash);
 };
-
-const updateLockedBit = (uuid: DashedUuid, setLocked: boolean): DashedUuid => {
-  const byte0 = Number.parseInt(uuid.slice(0, 2), 16);
-  const next = setLocked ? (byte0 | 0x01) : (byte0 & 0xFE);
-  return `${next.toString(16).padStart(2, "0")}${uuid.slice(2)}` as DashedUuid;
-};
-
-export const setLockedBit = (uuid: DashedUuid): DashedUuid => updateLockedBit(uuid, true);
-export const clearLockedBit = (uuid: DashedUuid): DashedUuid => updateLockedBit(uuid, false);
 
 export const parseUUIDs = (buffer: ArrayBuffer): DashedUuid[] => {
   const bytes = new Uint8Array(buffer);
@@ -100,7 +93,7 @@ export const parseImageUUIDs = (img: HTMLImageElement): DashedUuid[] => {
       if (approximatedPixels > 0) {
         throw new Error("Image contains unsupported colors");
       }
-      results.push(setLockedBit(nameUUIDFromBytes(mapData.colors)));
+      results.push(mapColorsToUuid(mapData.colors, true));
     }
   }
   return results;

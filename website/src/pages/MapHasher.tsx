@@ -1,11 +1,10 @@
 import { useState, useCallback } from "react";
 import DropZone from "@/components/DropZone";
 import FileErrorList from "@/components/FileErrorList";
-import { UUID_RE, parseUUIDs, uuidsToBytes, parseImageUUIDs, nameUUIDFromBytes, setLockedBit, clearLockedBit } from "@/lib/uuid";
+import { UUID_RE, parseUUIDs, uuidsToBytes, parseImageUUIDs, mapColorsToUuid } from "@/lib/uuid";
 import { parseMapDataFromDat } from "@/lib/mapDat";
 import { extractMapsFromCache } from "@/lib/javaDeserialize";
 import { downloadBlob, loadImageFromFile, nextFrame } from "@/lib/browser";
-import type { MapData } from "@/lib/map";
 
 interface ProcessResult {
   uuids: string[];
@@ -21,11 +20,6 @@ function getFileExtension(name: string): string {
 
 const dedupeUuids = (list: string[]) => [...new Set(list)];
 
-const mapDataToUuid = ({ colors }: MapData, locked: boolean) => {
-  const uuid = nameUUIDFromBytes(colors);
-  return locked ? setLockedBit(uuid) : clearLockedBit(uuid);
-};
-
 const fileHandlers: Record<string, FileHandler> = {
   png: async file => {
     try {
@@ -37,7 +31,7 @@ const fileHandlers: Record<string, FileHandler> = {
   dat: async file => {
     try {
       const mapData = parseMapDataFromDat(await file.arrayBuffer());
-      return { uuids: [mapDataToUuid(mapData, mapData.locked)] };
+      return { uuids: [mapColorsToUuid(mapData.colors, mapData.locked)] };
     } catch (err) {
       return { uuids: [], error: err instanceof Error ? err.message : "DAT parse error" };
     }
@@ -46,7 +40,7 @@ const fileHandlers: Record<string, FileHandler> = {
     try {
       const maps = extractMapsFromCache(await file.arrayBuffer());
       if (!maps.length) return { uuids: [], error: "No map data found in cache file" };
-      return { uuids: maps.map(m => mapDataToUuid(m, m.locked)) };
+      return { uuids: maps.map(m => mapColorsToUuid(m.colors, m.locked)) };
     } catch (err) {
       return { uuids: [], error: err instanceof Error ? err.message : "Cache parse error" };
     }
