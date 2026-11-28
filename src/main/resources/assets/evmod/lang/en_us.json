@@ -463,6 +463,8 @@
 	"evmod.config.database.comment.mapStateCacheByEchestPos": "Unreliable for shared accounts",
 	"evmod.config.database.name.mapStateCacheByContainerPos": "mapCache: by container slot",
 	"evmod.config.database.comment.mapStateCacheByContainerPos": "Unreliable for shared containers (non-solo bases)",
+	"evmod.config.database.name.mapLoadCached": "mapLoad: include cached maps",
+	"evmod.config.database.comment.mapLoadCached": "The mapLoad hotkey also loads maps showing a cached preview, to get the server's image.\nMaps the server sends nothing for (e.g. censored) are skipped until you change worlds",
 
 	"evmod.config.database.name.saveSeenMapArt": "saveMapArtHashCodes*",
 	"evmod.config.database.comment.saveSeenMapArt": "Save MapArt HashCodes to a file",

@@ -449,6 +449,8 @@
 	"evmod.config.database.comment.mapStateCacheByEchestPos": "Unreliable for shared accounts",
 	"evmod.config.database.name.mapStateCacheByContainerPos": "Cache de mapas: por hueco ()",
 	"evmod.config.database.comment.mapStateCacheByContainerPos": "Unreliable for shared containers (non-solo bases)",
+	"evmod.config.database.name.mapLoadCached": "mapLoad: incluir mapas en cache",
+	"evmod.config.database.comment.mapLoadCached": "La tecla mapLoad también carga mapas que muestran una vista previa del cache, para obtener la imagen del servidor.\nLos mapas para los que el servidor no envía nada (p. ej. censurados) se omiten hasta cambiar de mundo",
 
 	"evmod.config.database.name.saveSeenMapArt": "saveMapArtHashCodes*",
 	"evmod.config.database.comment.saveSeenMapArt": "Save MapArt HashCodes to a file",

@@ -11,11 +11,13 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.OptionalInt;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.Main;
 import net.evmodder.evmod.apis.ClickUtils;
 import net.evmodder.evmod.apis.ClickUtils.ActionType;
 import net.evmodder.evmod.apis.ClickUtils.InvAction;
+import net.evmodder.evmod.apis.MapStateCacher;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -36,23 +38,35 @@ import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 public final class KeybindMapLoad{
+	// Maps the server sent nothing for while they were held: censored, most likely. One showing a cached image is then
+	// skipped; one with no image is still tried, with a shorter wait.
+	// Map IDs mean other maps in the next session, so the set is dropped with its world.
+	private final HashSet<Integer> timedOutIds = new HashSet<>();
+	private Level timedOutWorld;
+	private boolean timedOut(Level world, MapId id){
+		if(world != timedOutWorld){timedOutWorld = world; timedOutIds.clear();}
+		return id != null && timedOutIds.contains(id.id());
+	}
+	private boolean awaitsServerImage(Level world, MapId id, MapItemSavedData state){
+		return Configs.Database.MAP_LOAD_CACHED.getBooleanValue() && MapStateCacher.hasCacheMarker(state) && !timedOut(world, id);
+	}
+
 	//? >=26.1 {
 	private boolean isUnloadedMapArt(Level world, ItemInstance stack){
 	//?} else {
 	/*private boolean isUnloadedMapArt(Level world, ItemStack stack){*/
 	//?}
 		if(!stack.is(Items.FILLED_MAP)) return false;
-		MapItemSavedData state = MapItem.getSavedData(stack.get(DataComponents.MAP_ID), world);
-		return state == null || state.colors == null || state.colors.length != 128*128;
+		final MapId id = stack.get(DataComponents.MAP_ID);
+		MapItemSavedData state = MapItem.getSavedData(id, world);
+		return state == null || state.colors == null || state.colors.length != 128*128 || awaitsServerImage(world, id, state);
 	}
 	//? >=26.1 {
 	private boolean isLoadedMapArt(Level world, ItemInstance stack){
 	//?} else {
 	/*private boolean isLoadedMapArt(Level world, ItemStack stack){*/
 	//?}
-		if(!stack.is(Items.FILLED_MAP)) return false;
-		MapItemSavedData state = MapItem.getSavedData(stack.get(DataComponents.MAP_ID), world);
-		return state != null && state.colors != null && state.colors.length == 128*128;
+		return stack.is(Items.FILLED_MAP) && !isUnloadedMapArt(world, stack);
 	}
 
 	private final void requestTextureUpdate(Minecraft client, ItemStack stack){
@@ -81,7 +95,16 @@ public final class KeybindMapLoad{
 		return IntStream.range(0, 9).filter(hb -> isUsable(client.player.getInventory().getItem(hb))).toArray();
 	}
 
-	private final long WAIT_FOR_STATE_UPDATE = 101, STATE_LOAD_TIMEOUT = 5*1000;  // 50 = 1 tick
+	private final long WAIT_FOR_STATE_UPDATE = 101, STATE_LOAD_TIMEOUT = 5*1000, STATE_RETRY_TIMEOUT = 1500;  // 50 = 1 tick
+	private final Stream<ItemStack> unloadedHeldMaps(Minecraft client, IntStream invSlots){
+		return invSlots.mapToObj(i -> client.player.getInventory().getNonEquipmentItems().get(i)).filter(s -> isUnloadedMapArt(client.level, s));
+	}
+	private final long stateLoadTimeout(Minecraft client, IntStream invSlots){
+		return unloadedHeldMaps(client, invSlots).allMatch(s -> timedOut(client.level, s.get(DataComponents.MAP_ID))) ? STATE_RETRY_TIMEOUT : STATE_LOAD_TIMEOUT;
+	}
+	private final void rememberTimedOut(Minecraft client, IntStream invSlots){
+		unloadedHeldMaps(client, invSlots).map(s -> s.get(DataComponents.MAP_ID)).filter(id -> id != null).forEach(id -> timedOutIds.add(id.id()));
+	}
 	private long stateUpdateWaitStart, stateLoadWaitStart, textureUpdateRequestClickIndex;
 	private final void loadMapArtFromBundles(){
 		final Minecraft client = Minecraft.getInstance();
@@ -214,9 +237,10 @@ public final class KeybindMapLoad{
 			if(Arrays.stream(emptySlots).anyMatch(i -> isUnloadedMapArt(client.level, client.player.getInventory().getNonEquipmentItems().get(i-9)))){
 //				Main.LOGGER.info("MapLoadBundle: still waiting for map states to load");
 				if(stateLoadWaitStart == 0) stateLoadWaitStart = System.currentTimeMillis();
-				if(System.currentTimeMillis() - stateLoadWaitStart < STATE_LOAD_TIMEOUT) return false;
+				if(System.currentTimeMillis() - stateLoadWaitStart < stateLoadTimeout(client, Arrays.stream(emptySlots).map(i -> i-9))) return false;
 				stateUpdateWaitStart = stateLoadWaitStart = 0;
 				Main.LOGGER.warn("MapLoadBundle: Timed out while waiting for map state(s) to load!");
+				rememberTimedOut(client, Arrays.stream(emptySlots).map(i -> i-9));
 				return true;
 			}
 			else if(stateUpdateWaitStart == 0){
@@ -298,9 +322,10 @@ public final class KeybindMapLoad{
 			if(Arrays.stream(hbButtons).anyMatch(i -> isUnloadedMapArt(client.level, client.player.getInventory().getNonEquipmentItems().get(27+i)))){
 //				Main.LOGGER.info("MapLoad: still waiting for map state to load from hotbar slot: "+c.button());
 				if(stateLoadWaitStart == 0) stateLoadWaitStart = System.currentTimeMillis();
-				if(System.currentTimeMillis() - stateLoadWaitStart < STATE_LOAD_TIMEOUT) return false;
+				if(System.currentTimeMillis() - stateLoadWaitStart < stateLoadTimeout(client, Arrays.stream(hbButtons).map(i -> 27+i))) return false;
 				stateUpdateWaitStart = stateLoadWaitStart = 0;
 				Main.LOGGER.warn("MapLoad: Timed out while waiting for map state to load!");
+				rememberTimedOut(client, Arrays.stream(hbButtons).map(i -> 27+i));
 				++clickIndex;
 				return true;
 			}

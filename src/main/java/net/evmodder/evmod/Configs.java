@@ -500,6 +500,7 @@ public final class Configs implements IConfigHandler{
 		public static final ConfigBoolean MAP_CACHE_BY_INV_POS = new ConfigBoolean("mapStateCacheByInvPos", false).apply(DATABASE_KEY);
 		public static final ConfigBoolean MAP_CACHE_BY_EC_POS = new ConfigBoolean("mapStateCacheByEchestPos", true).apply(DATABASE_KEY);
 		public static final ConfigBoolean MAP_CACHE_BY_CONTAINER_POS = new ConfigBoolean("mapStateCacheByContainerPos", false).apply(DATABASE_KEY);
+		public static final ConfigBoolean MAP_LOAD_CACHED = new ConfigBoolean("mapLoadCached", true).apply(DATABASE_KEY);
 
 		public static final ConfigBoolean SAVE_MAPART = new ConfigBoolean("saveSeenMapArt", !MAPART_ONLY_DEFAULTS).apply(DATABASE_KEY);
 		public static final ConfigBoolean EPEARL_OWNERS_BY_UUID = new ConfigBoolean("saveEpearlOwnersByUUID", !MAPART_ONLY_DEFAULTS).apply(DATABASE_KEY);
@@ -528,7 +529,7 @@ public final class Configs implements IConfigHandler{
 			if(configs != null) return configs;
 			configs = new ArrayList<>();
 			if(settings.enabled(Setting.MAP_CACHE)) configs.addAll(List.of(MAP_CACHE, MAP_CACHE_UNLOCKED,
-					MAP_CACHE_BY_ID, MAP_CACHE_BY_NAME, MAP_CACHE_BY_INV_POS, MAP_CACHE_BY_EC_POS, MAP_CACHE_BY_CONTAINER_POS));
+					MAP_CACHE_BY_ID, MAP_CACHE_BY_NAME, MAP_CACHE_BY_INV_POS, MAP_CACHE_BY_EC_POS, MAP_CACHE_BY_CONTAINER_POS, MAP_LOAD_CACHED));
 			else{
 				MAP_CACHE.setOptionListValue(OptionMapStateCache.OFF);
 				for(ConfigBoolean option : List.of(MAP_CACHE_BY_ID, MAP_CACHE_BY_NAME, MAP_CACHE_BY_INV_POS,
