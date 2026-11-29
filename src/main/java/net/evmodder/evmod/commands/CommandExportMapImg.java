@@ -211,7 +211,7 @@ public final class CommandExportMapImg{
 				Main.LOGGER.error("ExportMapImg: state == null in buildMapImgFile()!");
 				continue;
 			}
-			final byte[] colors = state.colors;
+			final byte[] colors = ife.getRotation()%4 == 0 ? state.colors : state.colors.clone();  // Rotate a copy, not the map's own image
 			switch(ife.getRotation()%4){
 				case 1: rotate90(colors); break;
 				case 2: rotate180(colors); break;
