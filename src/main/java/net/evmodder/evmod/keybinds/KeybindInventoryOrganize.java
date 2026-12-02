@@ -101,19 +101,18 @@ public final class KeybindInventoryOrganize{
 		};
 	}
 
+	// A container screen shows only these player slots; other layout slots would map onto container slots.
+	private static boolean isMainOrHotbar(SlotAndItemName p){return p.slot >= 9 && p.slot <= 44;}
+
 	public boolean[] checkDoneSlots(ItemStack[] slots, boolean[] doneSlots, boolean isInvScreen){
 		//HashSet<Integer> plannedSlots = new HashSet<>();
 		final boolean[] plannedSlots = Arrays.copyOf(doneSlots, doneSlots.length);
 		for(SlotAndItemName p : layoutMap){
-			if(!isInvScreen && (p.slot == -106 || p.slot == 45)) continue;
+			if(!isInvScreen && !isMainOrHotbar(p)) continue;
 			final int dstSlot = p.slot == -106 ? 45 : p.slot + (isInvScreen ? 0 : slots.length-45);
 //			Main.LOGGER.info("checkDoneSlots(): checking dstSlot: "+dstSlot+" (item: "+p.b().getPath()+")");
 			if(plannedSlots[dstSlot]) continue;
-			final String dstName;
-			if(isInvScreen || dstSlot >= slots.length-36) dstName = getName(slots[dstSlot]);
-			else if(dstSlot < slots.length-40){Main.LOGGER.warn("InvOrganize: Unable to restock Container->CraftingGrid");continue;}
-			else dstName = getName(getArmorSlot(Minecraft.getInstance().player, p.slot-5));
-			if(p.name.equals(dstName)){
+			if(p.name.equals(getName(slots[dstSlot]))){
 				plannedSlots[dstSlot] = doneSlots[dstSlot] = true;
 //				Main.LOGGER.info("checkDoneSlots(): done slot: "+dstSlot+" (item: "+p.b().getPath()+")");
 			}
@@ -217,7 +216,7 @@ public final class KeybindInventoryOrganize{
 			// Sort items which are starting FROM the hotbar
 			plannedSlots = Arrays.copyOf(doneSlots, doneSlots.length);
 			for(SlotAndItemName p : layoutMap){
-				if(!isInvScreen && (p.slot == -106 || p.slot == 45)) continue;
+				if(!isInvScreen && !isMainOrHotbar(p)) continue;
 				final int dstSlot = p.slot == -106 ? 45 : p.slot + MAIN_INV_START-9;
 //				if(dstSlot >= 36) usedHotbarAndOffhandSlots[dstSlot-36] = true;
 				if(plannedSlots[dstSlot]) continue;
@@ -273,7 +272,7 @@ public final class KeybindInventoryOrganize{
 			else{
 				alreadyRestockedItems = new HashSet<>();
 				for(SlotAndItemName p : layoutMap){
-					if(p.slot == -106 || p.slot == 45 || p.slot < 9) continue;
+					if(!isMainOrHotbar(p)) continue;
 					final ItemStack stack = simSlots[p.slot + simSlots.length-45];
 					if(p.name.equals(getName(stack))) alreadyRestockedItems.add(stack.getItem());
 				}
@@ -309,7 +308,7 @@ public final class KeybindInventoryOrganize{
 		int hb = -1; for(int i=0; i<9; ++i) if(emptySlots[i+HOTBAR_START]){hb = i; break;}  // Find usable hb slot
 		if(hb == -1 && isInvScreen) hb = 40;
 		if(hb != -1) for(SlotAndItemName p : layoutMap){
-			if(!isInvScreen && (p.slot == -106 || p.slot == 45)) continue;
+			if(!isInvScreen && !isMainOrHotbar(p)) continue;
 			final int dstSlot = p.slot== -106 ? 45 : p.slot + MAIN_INV_START-9;
 			if(plannedSlots[dstSlot]) continue;
 			if(RESTOCK_ONLY && !simSlots[dstSlot].isEmpty()) continue;
@@ -369,7 +368,7 @@ public final class KeybindInventoryOrganize{
 
 		// Fill hotbar slots
 		for(SlotAndItemName p : layoutMap){
-			if(!isInvScreen && (p.slot == -106 || p.slot == 45)) continue;
+			if(!isInvScreen && !isMainOrHotbar(p)) continue;
 			final int dstSlot = p.slot == -106 ? 45 : p.slot + MAIN_INV_START-9;
 			if(doneSlots[dstSlot]) continue;
 			if(RESTOCK_ONLY && !simSlots[dstSlot].isEmpty()) continue;
@@ -415,9 +414,8 @@ public final class KeybindInventoryOrganize{
 
 		// Handle leftover armor for container -> inventory
 		if(!isInvScreen && CAN_RESTOCK_FROM_CONTAINER) for(SlotAndItemName p : layoutMap){
-			if(p.slot == -106 || p.slot == 45) continue;
-			if(p.slot > 8) continue;
-			if(!getArmorSlot(client.player, 3 - (p.slot - 5)).isEmpty()) continue;  // -5 to get armor index, 3-x to reverse order
+			if(p.slot < 5 || p.slot > 8) continue;
+			if(!getArmorSlot(client.player, p.slot-5).isEmpty()) continue;
 			final int srcSlot = findSlotWithItem(simSlots, p.name, doneSlots);
 			if(srcSlot == -1 || srcSlot >= MAIN_INV_START) continue;
 			if(srcSlot < MAIN_INV_START && LEAVE_ONE){  // Avoid taking 100% of any item type from src container
