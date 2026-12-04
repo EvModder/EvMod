@@ -294,13 +294,6 @@ public final class KeybindMapCopy{
 				boolean didShiftCraft = false;
 				//Main.LOGGER.info("MapCopyBundle: Coping map item into "+bundlesToCopy.get(k).size()+" dest bundles");
 				for(int d : entry.getValue()){
-					if(numEmptyMapsInGrid < count){
-//						Main.LOGGER.info("restocking empty maps at least: "+count+" (curr: "+numEmptyMapsInGrid+")");
-						numEmptyMapsInGrid = getEmptyMapsIntoInput(clicks, slots, f, count, numEmptyMapsInGrid, /*dontLeaveEmptySlotsAfterThisSlot=*/99);
-						LAST_EMPTY_SLOT = lastEmptySlot(slots, f.HOTBAR_END, f.INV_START);
-//						Main.LOGGER.info("numEmptyMapsInGrid after restock: "+numEmptyMapsInGrid);
-					}
-					numEmptyMapsInGrid -= count;
 					if(didShiftCraft){
 						if(LAST_EMPTY_SLOT >= f.HOTBAR_START){
 //							Main.LOGGER.info("swap into crafter: "+LAST_EMPTY_SLOT+"->"+(INPUT_START+1));
@@ -311,6 +304,14 @@ public final class KeybindMapCopy{
 							clicks.add(new InvAction(f.INPUT_START, 0, ActionType.CLICK));  // Place in crafter
 						}
 					}
+					// Restock only after the copies have left LAST_EMPTY_SLOT: draining a stack of empty maps can move it
+					if(numEmptyMapsInGrid < count){
+//						Main.LOGGER.info("restocking empty maps at least: "+count+" (curr: "+numEmptyMapsInGrid+")");
+						numEmptyMapsInGrid = getEmptyMapsIntoInput(clicks, slots, f, count, numEmptyMapsInGrid, /*dontLeaveEmptySlotsAfterThisSlot=*/99);
+						LAST_EMPTY_SLOT = lastEmptySlot(slots, f.HOTBAR_END, f.INV_START);
+//						Main.LOGGER.info("numEmptyMapsInGrid after restock: "+numEmptyMapsInGrid);
+					}
+					numEmptyMapsInGrid -= count;
 					if(LAST_EMPTY_SLOT != -1 && (count > 1 || d == entry.getValue().getLast())){
 						didShiftCraft = true;
 //						Main.LOGGER.info("MapCopyBundle: shift-craft into last-empty-slot: "+LAST_EMPTY_SLOT);
