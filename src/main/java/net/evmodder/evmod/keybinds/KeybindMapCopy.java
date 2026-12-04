@@ -397,7 +397,7 @@ public final class KeybindMapCopy{
 
 		// Verify we have at least SOME empty maps for copying
 		int lastEmptyMapSlot = -1;
-		for(int i=slots.length-1; i>=f.INV_START; --i) if(slots[i].getItem() == Items.MAP){lastEmptyMapSlot = i; break;}
+		for(int i=f.HOTBAR_END-1; i>=f.INV_START; --i) if(slots[i].getItem() == Items.MAP){lastEmptyMapSlot = i; break;}
 		if(lastEmptyMapSlot == -1){Main.LOGGER.warn("MapCopy: No empty maps found"); return;}
 
 		// Figure out how many usable empty maps we have
