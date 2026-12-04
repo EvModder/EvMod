@@ -62,7 +62,8 @@ jobs:
         run: |
           set -- dist/*.jar
           title=$(unzip -p "$1" fabric.mod.json | jq -r '"\(.name) \(.version)-dev"')
+          repo=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
           gh release delete latest-build --cleanup-tag --yes || true
           gh release create latest-build "$@" --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "$title" \
-            --notes "Built from $GITHUB_SHA. Verify a jar with \`gh attestation verify <jar> --repo $GITHUB_REPOSITORY\`."
+            --notes "Built from [\`${GITHUB_SHA::7}\`]($repo/commit/$GITHUB_SHA) by [GitHub Actions]($repo/actions/runs/$GITHUB_RUN_ID)."
