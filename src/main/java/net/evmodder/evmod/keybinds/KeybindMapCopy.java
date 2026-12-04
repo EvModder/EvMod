@@ -367,16 +367,15 @@ public final class KeybindMapCopy{
 		// Ensure cursor is clear
 		final int syncId = xsh.containerId;
 		final ArrayDeque<InvAction> clicks = new ArrayDeque<>();
+		final ConstFields f = isCrafter ? CRAFTER : isCartographyTable ? CARTO : INV;
 		if(!xsh.getCarried().isEmpty()){
 			Main.LOGGER.warn("MapCopy: Cursor needs to be empty");
 			//return;
-			final OptionalInt emptySlot = IntStream.range(0, slots.length).filter(i -> slots[i].isEmpty()).findAny();
+			final OptionalInt emptySlot = IntStream.range(f.INV_START, f.HOTBAR_END).filter(i -> slots[i].isEmpty()).findFirst();
 			if(emptySlot.isEmpty()) return;
 			clicks.add(new InvAction(emptySlot.getAsInt(), 0, ActionType.CLICK));  // Place stack from cursor
 			slots[emptySlot.getAsInt()] = xsh.getCarried();
 		}
-
-		final ConstFields f = isCrafter ? CRAFTER : isCartographyTable ? CARTO : INV;
 
 		// Ensure crafting 2x2 (or 3x3) is clear or has 1 slot with blank_maps
 		int numEmptyMapsInGrid = 0;
