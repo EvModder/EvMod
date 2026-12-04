@@ -16,8 +16,8 @@ def malilibVersion = property('deps.malilib')
 def requiredJava = JavaVersion.toVersion(property('deps.java'))
 
 group = mavenGroup
-version = modVersion
-base.archivesName = "${modName}-${sc.current.version}"
+version = "${modVersion}+${sc.current.version}"  // Jar name, as Fabric API's: name-version+minecraft
+base.archivesName = modName
 
 def buildJava = JavaVersion.VERSION_25
 
