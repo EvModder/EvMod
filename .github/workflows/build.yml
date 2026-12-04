@@ -60,7 +60,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          set -- dist/*.jar
+          title=$(unzip -p "$1" fabric.mod.json | jq -r '"\(.name) \(.version)-dev"')
           gh release delete latest-build --cleanup-tag --yes || true
-          gh release create latest-build dist/*.jar --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title 'Latest development build' \
+          gh release create latest-build "$@" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "$title" \
             --notes "Built from $GITHUB_SHA. Verify a jar with \`gh attestation verify <jar> --repo $GITHUB_REPOSITORY\`."
