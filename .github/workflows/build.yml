@@ -38,21 +38,16 @@ jobs:
       - run: ./gradlew build
         working-directory: Mods/EvMod
 
-      # Release assets keep only [A-Za-z0-9.+_-]: name the jars as earlier releases were (Ev.s.Mod-...)
-      - run: |
-          mkdir dist
-          for jar in Mods/EvMod/versions/*/build/libs/*.jar; do
-            cp "$jar" "dist/$(basename "$jar" | LC_ALL=C.UTF-8 sed 's/É/E/; s/[^A-Za-z0-9.+_-]/./g')"
-          done
+      - run: mkdir jars && cp Mods/EvMod/versions/*/build/libs/*.jar jars
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: evmod-${{ github.sha }}
-          path: dist
+          path: jars
           if-no-files-found: error
       - uses: actions/attest-build-provenance@v4.2.2
         if: github.event_name != 'pull_request'
         with:
-          subject-path: dist/*.jar
+          subject-path: jars/*.jar
 
       - name: Replace the latest-build release
         if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
@@ -60,6 +55,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # Release assets keep only [A-Za-z0-9.+_-]: name the jars as earlier releases were (Ev.s.Mod-...)
+          mkdir dist
+          for jar in jars/*.jar; do
+            cp "$jar" "dist/$(basename "$jar" | LC_ALL=C.UTF-8 sed 's/É/E/; s/[^A-Za-z0-9.+_-]/./g')"
+          done
           set -- dist/*.jar
           title=$(unzip -p "$1" fabric.mod.json | jq -r '"\(.name) \(.version)-dev"')
           repo=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY
