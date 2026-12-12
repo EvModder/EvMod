@@ -18,7 +18,7 @@ abstract class MixinEntityRendererStatic{
 			final double cameraX, final double cameraY, final double cameraZ, final float partialTick){
 			//?} else {
 			/*final double cameraX, final double cameraY, final double cameraZ){
-			*/  //?}
+			*///?}
 		return StaticEntityRenderCache.useConfiguredRenderDistance(original, entity, cameraX, cameraY, cameraZ);
 	}
 }

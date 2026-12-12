@@ -27,20 +27,18 @@ import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 /*@Mixin(net.minecraft.client.gui.GuiGraphics.class)*/
 //?}
 abstract class MixinGuiGraphicsMapInSlot{
-	//? 1.21.4 {
+	//? >=1.21.11 {
+	@Shadow public abstract void blit(Identifier texture, int x0, int y0, int x1, int y1, float u0, float u1, float v0, float v1);
+	//?} else {
 	/*@Shadow public abstract PoseStack pose();
 	@Shadow public abstract void blit(Function<Identifier, RenderType> renderType, Identifier texture, int x, int y, float u, float v,
-			int width, int height, int textureWidth, int textureHeight);
-
-	@Inject(method="renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V", at=@At("HEAD"))*/
-	//?} else {
-	@Shadow public abstract void blit(Identifier texture, int x0, int y0, int x1, int y1, float u0, float u1, float v0, float v1);
+			int width, int height, int textureWidth, int textureHeight);*/
+	//?}
 
 	//? >=26.1 {
 	@Inject(method="itemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V", at=@At("HEAD"))
 	//?} else {
 	/*@Inject(method="renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V", at=@At("HEAD"))*/
-	//?}
 	//?}
 	private final void drawMapInSlot(Font _font, ItemStack stack, int x, int y, String _count, CallbackInfo _ci){
 		if(!stack.is(Items.FILLED_MAP) || !Configs.Visuals.MAP_IN_SLOT.getBooleanValue()) return;
@@ -57,13 +55,13 @@ abstract class MixinGuiGraphicsMapInSlot{
 //		map(mapInSlot);
 //		pose().popMatrix();
 		final Identifier texture = client.getMapTextureManager().prepareMapTexture(mapId, state);
-		//? 1.21.4 {
+		//? >=1.21.11 {
+		blit(texture, x, y, x+16, y+16, 0F, 1F, 0F, 1F);
+		//?} else {
 		/*pose().pushPose();
 		pose().translate(0F, 0F, 190F);  // Above the item icon (150), below the stack count (200)
 		blit(RenderType::guiTextured, texture, x, y, 0F, 0F, 16, 16, 16, 16);
 		pose().popPose();*/
-		//?} else {
-		blit(texture, x, y, x+16, y+16, 0F, 1F, 0F, 1F);
 		//?}
 	}
 }

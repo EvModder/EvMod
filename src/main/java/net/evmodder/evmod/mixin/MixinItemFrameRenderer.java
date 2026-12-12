@@ -77,7 +77,7 @@ abstract class MixinItemFrameRenderer<T extends ItemFrame>{
 			T ignoredFrame, ItemFrameRenderState ifers, float ignoredPartialTick, CallbackInfo ignoredCallback){
 		ifers.isInvisible |= shouldBeInvis(ifers);
 	}
-	*/  //?}
+	*///?}
 	//? 1.21.4 {
 	/*@Inject(method="render", at=@At("HEAD"))
 	private final void disableItemFrameFrameRenderingWhenHoldingMaps(
