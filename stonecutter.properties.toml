@@ -17,7 +17,7 @@ mod.group = "net.evmodder"
 mod.version = "3.0"
 
 # https://fabricmc.net/develop
-# https://jitpack.io/com/github/sakura-ryoko/malilib/
+# https://modrinth.com/mod/malilib/versions
 # https://github.com/LlamaLad7/MixinExtras
 
 ["1.21.4"]
@@ -40,6 +40,6 @@ deps.malilib = "0.29.0"
 
 ["26.3"]
 deps.java = "25"
-deps.fabric_loader = "0.19.5"
-deps.fabric_api = "0.162.0+26.3"
+deps.fabric_loader = "0.19.3"
+deps.fabric_api = "0.160.5+26.3"
 deps.malilib = "0.30.1"

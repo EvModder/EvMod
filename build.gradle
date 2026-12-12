@@ -25,16 +25,11 @@ repositories {
 	exclusiveContent {
 		forRepository {
 			maven {
-				name = 'FallenBreath Releases'
-				url = 'https://maven.fallenbreath.me/releases'
+				name = 'Modrinth'
+				url = 'https://api.modrinth.com/maven'
 			}
 		}
-		filter { includeGroup 'me.fallenbreath' }
-	}
-	maven {
-		name = 'JitPack'
-		url = 'https://jitpack.io'
-		content { includeGroup 'com.github.sakura-ryoko' }
+		filter { includeGroup 'maven.modrinth' }
 	}
 }
 
@@ -44,7 +39,7 @@ dependencies {
 
 	modImplementation "net.fabricmc:fabric-loader:${loaderVersion}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
-	modImplementation "com.github.sakura-ryoko:malilib:${sc.current.version}-${malilibVersion}"
+	modImplementation "maven.modrinth:malilib:${malilibVersion}"
 }
 
 // https://github.com/EvModder/EvLib
