@@ -56,7 +56,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.item.ItemStack;
-//? >=26.1 {
+//? if >=26.1 {
 import net.minecraft.world.item.ItemInstance;
 //?}
 import net.minecraft.world.item.Items;
@@ -145,7 +145,7 @@ public final class CommandExportMapImg{
 	}
 
 	private File lastImgFile;
-	//? >=26.1 {
+	//? if >=26.1 {
 	private final int genImgForMapsInInv(final FabricClientCommandSource source, final List<? extends ItemInstance> inventory, final String name, final int width,
 	//?} else {
 	/*private final int genImgForMapsInInv(final FabricClientCommandSource source, final List<? extends ItemStack> inventory, final String name, final int width,*/

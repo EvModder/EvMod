@@ -7,7 +7,7 @@ import static net.evmodder.evmod.compat.MinecraftCompat.nonEmptyItemViews;
 import java.util.stream.Stream;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
-//? >=26.1 {
+//? if >=26.1 {
 import net.minecraft.world.item.ItemInstance;
 //?}
 import net.minecraft.world.item.component.BundleContents;
@@ -15,7 +15,7 @@ import net.minecraft.world.item.component.ItemContainerContents;
 
 public final class InvUtils{
 	/** Depth-first, encounter-ordered views; no stacks are copied, including nested contents. */
-	//? >=26.1 {
+	//? if >=26.1 {
 	public static final Stream<ItemInstance> getAllNestedItemViews(ItemInstance item){
 	//?} else {
 	/*public static final Stream<ItemStack> getAllNestedItemViews(ItemStack item){*/
@@ -26,14 +26,14 @@ public final class InvUtils{
 		if(container != null) return getAllNestedItemViews(nonEmptyItemViews(container));
 		return Stream.of(item);
 	}
-	//? >=26.1 {
+	//? if >=26.1 {
 	public static final Stream<ItemInstance> getAllNestedItemViews(Stream<? extends ItemInstance> items){
 	//?} else {
 	/*public static final Stream<ItemStack> getAllNestedItemViews(Stream<? extends ItemStack> items){*/
 	//?}
 		return items.flatMap(InvUtils::getAllNestedItemViews);
 	}
-	//? >=26.1 {
+	//? if >=26.1 {
 	public static final Stream<ItemInstance> getAllNestedItemViewsExcludingBundles(ItemInstance item){
 	//?} else {
 	/*public static final Stream<ItemStack> getAllNestedItemViewsExcludingBundles(ItemStack item){*/
@@ -42,7 +42,7 @@ public final class InvUtils{
 		if(container != null) return getAllNestedItemViewsExcludingBundles(nonEmptyItemViews(container));
 		return Stream.of(item);
 	}
-	//? >=26.1 {
+	//? if >=26.1 {
 	public static final Stream<ItemInstance> getAllNestedItemViewsExcludingBundles(Stream<? extends ItemInstance> items){
 	//?} else {
 	/*public static final Stream<ItemStack> getAllNestedItemViewsExcludingBundles(Stream<? extends ItemStack> items){*/

@@ -1,6 +1,6 @@
 package net.evmodder.evmod.mixin;
 
-//? <26.1 {
+//? if <26.1 {
 /*import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,7 +12,7 @@ import net.minecraft.world.entity.Entity;
 
 @Mixin(LevelRenderer.class)
 abstract class MixinLevelRenderer{
-	//? 1.21.11 {
+	//? if 1.21.11 {
 	@ModifyExpressionValue(method="extractVisibleEntities",
 			at=@At(value="INVOKE", target="Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
 	//?} else {
@@ -23,7 +23,7 @@ abstract class MixinLevelRenderer{
 		return original || StaticEntityRenderCache.shouldRenderInExtendedTerrain(entity, frustum, frustum.getCamX(), frustum.getCamY(), frustum.getCamZ());
 	}
 
-	//? 1.21.11 {
+	//? if 1.21.11 {
 	@ModifyExpressionValue(method="extractVisibleEntities",
 			at=@At(value="INVOKE", target="Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiledAndVisible(Lnet/minecraft/core/BlockPos;)Z"))
 	//?} else {

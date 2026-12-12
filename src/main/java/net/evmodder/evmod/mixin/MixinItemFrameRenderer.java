@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-//? 1.21.4 {
+//? if 1.21.4 {
 /*import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;*/
 //?}
@@ -62,7 +62,7 @@ abstract class MixinItemFrameRenderer<T extends ItemFrame>{
 		return e > 1.0d - asdf / d;
 	}
 
-	//? >=26.1 {
+	//? if >=26.1 {
 	// Before vanilla reads isInvisible, so it skips building the frame's block model.
 	@Inject(method="extractRenderState", at=@At(value="FIELD", opcode=Opcodes.GETFIELD,
 			target="Lnet/minecraft/client/renderer/entity/state/ItemFrameRenderState;isInvisible:Z"))
@@ -71,14 +71,14 @@ abstract class MixinItemFrameRenderer<T extends ItemFrame>{
 		if(shouldBeInvis(ifers)) ifers.isInvisible = true;
 	}
 	//?}
-	//? 1.21.11 {
+	//? if 1.21.11 {
 	/*@Inject(method="extractRenderState", at=@At("TAIL"))
 	private final void disableItemFrameFrameRenderingWhenHoldingMaps(
 			T ignoredFrame, ItemFrameRenderState ifers, float ignoredPartialTick, CallbackInfo ignoredCallback){
 		ifers.isInvisible |= shouldBeInvis(ifers);
 	}
 	*///?}
-	//? 1.21.4 {
+	//? if 1.21.4 {
 	/*@Inject(method="render", at=@At("HEAD"))
 	private final void disableItemFrameFrameRenderingWhenHoldingMaps(
 			ItemFrameRenderState ifers, PoseStack ignoredPose, MultiBufferSource ignoredBuffers,

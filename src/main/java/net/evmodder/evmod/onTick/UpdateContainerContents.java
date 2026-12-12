@@ -26,7 +26,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-//? >=26.1 {
+//? if >=26.1 {
 import net.minecraft.world.item.ItemInstance;
 //?}
 import net.minecraft.world.item.MapItem;
@@ -59,7 +59,7 @@ public final class UpdateContainerContents implements TickListener{
 	private AbstractContainerMenu lastMenu;
 	private boolean hasNestedMapItems;
 	// Borrowed views, valid only during this tick; consumers must not mutate or retain this buffer.
-	//? >=26.1 {
+	//? if >=26.1 {
 	private final List<ItemInstance> mapItems = new ArrayList<>();
 	//?} else {
 	/*private final List<ItemStack> mapItems = new ArrayList<>();*/
@@ -69,7 +69,7 @@ public final class UpdateContainerContents implements TickListener{
 		// TODO: move logic from ContainerOpenCloseListener to here? Or otherwise delete this
 	}
 	// Traverse in the same depth-first order as InvUtils; never copy or modify the borrowed items.
-	//? >=26.1 {
+	//? if >=26.1 {
 	private void collectMapItems(final ItemInstance stack, final boolean nested){
 	//?} else {
 	/*private void collectMapItems(final ItemStack stack, final boolean nested){*/
@@ -89,7 +89,7 @@ public final class UpdateContainerContents implements TickListener{
 			mapItems.add(stack);
 		}
 	}
-	//? >=26.1 {
+	//? if >=26.1 {
 	private final List<ItemInstance> getAllMapItemsInContainer(final List<Slot> slots){
 	//?} else {
 	/*private final List<ItemStack> getAllMapItemsInContainer(final List<Slot> slots){*/
@@ -120,7 +120,7 @@ public final class UpdateContainerContents implements TickListener{
 		}
 
 		final boolean hadNestedMapItems = hasNestedMapItems;
-		//? >=26.1 {
+		//? if >=26.1 {
 		final List<ItemInstance> mapItems = getAllMapItemsInContainer(hs.getMenu().slots);
 		//?} else {
 		/*final List<ItemStack> mapItems = getAllMapItemsInContainer(hs.getMenu().slots);*/

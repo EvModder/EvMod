@@ -11,14 +11,14 @@ import net.evmodder.evmod.Main;
 import net.evmodder.evmod.mixin.AccessorProjectile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.minecraft.client.Minecraft;
-//? <1.21.11 {
+//? if <1.21.11 {
 /*import net.minecraft.client.gui.screens.ReceivingLevelScreen;*/
 //?}
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
-//? >=1.21.11 {
+//? if >=1.21.11 {
 import net.minecraft.world.entity.EntityReference;
 //?}
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
@@ -81,7 +81,7 @@ public final class EpearlLookupFabric extends EpearlLookup{
 		if(server == null){setWorldScope(null, null, null); return;}
 		final String identity = server.singleplayer() ? "save:"+client.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize()
 				: "server:"+server.address().toLowerCase(Locale.ROOT);
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		final String dimension = level.dimension().identifier().toString();
 		//?} else {
 		/*final String dimension = level.dimension().location().toString();*/
@@ -120,7 +120,7 @@ public final class EpearlLookupFabric extends EpearlLookup{
 				if(now-nextCleanup > 2_000) resetConnectionReadiness();  // Do not count a paused/stalled client as continuous observation.
 				nextCleanup = now+1_000;
 				if(client.getConnection() == null || client.player.touchingUnloadedChunk()
-						//? >=1.21.11 {
+						//? if >=1.21.11 {
 						|| !client.getConnection().hasClientLoaded()
 						//?} else {
 						/*|| client.screen instanceof ReceivingLevelScreen*/
@@ -178,7 +178,7 @@ public final class EpearlLookupFabric extends EpearlLookup{
 	}
 
 	private static void setPearlUUID(final ThrownEnderpearl epearl, final UUID owner){
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		((AccessorProjectile)epearl).setOwnerReference(EntityReference.of(owner));
 		//?} else {
 		/*((AccessorProjectile)epearl).setOwnerUUID(owner);*/

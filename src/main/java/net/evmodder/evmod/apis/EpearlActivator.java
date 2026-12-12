@@ -1,6 +1,6 @@
 package net.evmodder.evmod.apis;
 
-//? <26.3 {
+//? if <26.3 {
 /*import java.util.Arrays;*/
 //?}
 import java.util.ArrayList;
@@ -20,7 +20,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
-//? >=26.3 {
+//? if >=26.3 {
 import net.minecraft.world.level.block.entity.SignTextSlot;
 //?}
 import net.minecraft.world.level.block.state.BlockState;
@@ -103,7 +103,7 @@ public final class EpearlActivator implements TickListener{
 		final BlockPos playerPos = client.player.blockPosition();
 		for(BlockPos pos : BlockPos.withinBoxByManhattanDistance(playerPos, REACH, REACH, REACH)){
 			if(client.level.getBlockEntity(pos) instanceof SignBlockEntity sbe &&
-					//? >=26.3 {
+					//? if >=26.3 {
 					Streams.concat(sbe.getText(SignTextSlot.FRONT).getMessages(false).stream(), sbe.getText(SignTextSlot.BACK).getMessages(false).stream()
 					//?} else {
 					/*Streams.concat(Arrays.stream(sbe.getFrontText().getMessages(/^filtered=^/false)), Arrays.stream(sbe.getBackText().getMessages(false))

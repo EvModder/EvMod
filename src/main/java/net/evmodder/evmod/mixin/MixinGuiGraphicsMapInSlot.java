@@ -5,7 +5,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-//? 1.21.4 {
+//? if 1.21.4 {
 /*import java.util.function.Function;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.RenderType;*/
@@ -21,13 +21,13 @@ import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 /** Draws a filled map's image over its item icon, in any slot. After the mod "Map in Slot" (Crec0, ella). */
-//? >=26.1 {
+//? if >=26.1 {
 @Mixin(net.minecraft.client.gui.GuiGraphicsExtractor.class)
 //?} else {
 /*@Mixin(net.minecraft.client.gui.GuiGraphics.class)*/
 //?}
 abstract class MixinGuiGraphicsMapInSlot{
-	//? >=1.21.11 {
+	//? if >=1.21.11 {
 	@Shadow public abstract void blit(Identifier texture, int x0, int y0, int x1, int y1, float u0, float u1, float v0, float v1);
 	//?} else {
 	/*@Shadow public abstract PoseStack pose();
@@ -35,7 +35,7 @@ abstract class MixinGuiGraphicsMapInSlot{
 			int width, int height, int textureWidth, int textureHeight);*/
 	//?}
 
-	//? >=26.1 {
+	//? if >=26.1 {
 	@Inject(method="itemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V", at=@At("HEAD"))
 	//?} else {
 	/*@Inject(method="renderItemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;IILjava/lang/String;)V", at=@At("HEAD"))*/
@@ -55,7 +55,7 @@ abstract class MixinGuiGraphicsMapInSlot{
 //		map(mapInSlot);
 //		pose().popMatrix();
 		final Identifier texture = client.getMapTextureManager().prepareMapTexture(mapId, state);
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		blit(texture, x, y, x+16, y+16, 0F, 1F, 0F, 1F);
 		//?} else {
 		/*pose().pushPose();

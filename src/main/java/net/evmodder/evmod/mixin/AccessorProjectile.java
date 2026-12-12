@@ -1,6 +1,6 @@
 package net.evmodder.evmod.mixin;
 
-//? >=1.21.11 {
+//? if >=1.21.11 {
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityReference;
 //?} else {
@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(Projectile.class)
 public interface AccessorProjectile{
-	//? >=1.21.11 {
+	//? if >=1.21.11 {
 	@Accessor("owner") void setOwnerReference(EntityReference<Entity> owner);
 	@Accessor("owner") EntityReference<Entity> getOwnerReference();
 	//?} else {

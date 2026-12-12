@@ -14,7 +14,7 @@ import net.minecraft.world.entity.Entity;
 abstract class MixinEntityRendererStatic{
 	@ModifyExpressionValue(method="shouldRender", at=@At(value="INVOKE", target="Lnet/minecraft/world/entity/Entity;shouldRender(DDD)Z"))
 	private boolean applyConfiguredStaticEntityRenderRange(final boolean original, final Entity entity, final Frustum frustum,
-			//? >=26.3 {
+			//? if >=26.3 {
 			final double cameraX, final double cameraY, final double cameraZ, final float partialTick){
 			//?} else {
 			/*final double cameraX, final double cameraY, final double cameraZ){

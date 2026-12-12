@@ -7,7 +7,7 @@ import net.evmodder.evmod.onTick.UpdateContainerContents;
 import net.evmodder.evmod.commands.CommandExportMapNames;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-//? >=26.1 {
+//? if >=26.1 {
 import net.minecraft.world.item.ItemInstance;
 //?} else {
 /*import net.minecraft.world.item.ItemStack;*/
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 abstract class MixinUpdateContainerContentsMapNames{
 	@Shadow private static int mapsInContainerRevision;
 	@ModifyVariable(method="onTickStart", at=@At("STORE"), name="newRevision", allow=1)
-	//? >=26.1 {
+	//? if >=26.1 {
 	private int collectMapNames(int revision, @Local List<ItemInstance> maps){
 	//?} else {
 	/*private int collectMapNames(int revision, @Local List<ItemStack> maps){*/

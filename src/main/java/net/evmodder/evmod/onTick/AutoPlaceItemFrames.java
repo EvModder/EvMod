@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
-//? >=26.3 {
+//? if >=26.3 {
 import java.util.stream.StreamSupport;
 //?}
 import net.evmodder.evmod.Configs;
@@ -157,7 +157,7 @@ public final class AutoPlaceItemFrames{
 
 			Vec3 eyePos = client.player.getEyePosition();
 			final boolean sneaking = client.player.isSecondaryUseActive();
-			//? >=26.3 {
+			//? if >=26.3 {
 			Optional<BlockPos> closestValidPlacement = StreamSupport.stream(
 				BlockPos.withinBoxByManhattanDistance(clientBp, SCAN_DIST, SCAN_DIST, SCAN_DIST).spliterator(), false)
 			//?} else {

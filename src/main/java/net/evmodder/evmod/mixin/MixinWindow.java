@@ -1,6 +1,6 @@
 package net.evmodder.evmod.mixin;
 
-//? >=26.3 {
+//? if >=26.3 {
 import com.mojang.blaze3d.platform.Window;
 import org.lwjgl.sdl.SDLHints;
 import org.slf4j.LoggerFactory;

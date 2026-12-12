@@ -27,7 +27,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-//? >=26.1 {
+//? if >=26.1 {
 import net.minecraft.world.item.ItemInstance;
 //?}
 import net.minecraft.world.item.Items;
@@ -51,7 +51,7 @@ public final class KeybindMapLoad{
 		return Configs.Database.MAP_LOAD_CACHED.getBooleanValue() && MapStateCacher.hasCacheMarker(state) && !timedOut(world, id);
 	}
 
-	//? >=26.1 {
+	//? if >=26.1 {
 	private boolean isUnloadedMapArt(Level world, ItemInstance stack){
 	//?} else {
 	/*private boolean isUnloadedMapArt(Level world, ItemStack stack){*/
@@ -61,7 +61,7 @@ public final class KeybindMapLoad{
 		MapItemSavedData state = MapItem.getSavedData(id, world);
 		return state == null || state.colors == null || state.colors.length != 128*128 || awaitsServerImage(world, id, state);
 	}
-	//? >=26.1 {
+	//? if >=26.1 {
 	private boolean isLoadedMapArt(Level world, ItemInstance stack){
 	//?} else {
 	/*private boolean isLoadedMapArt(Level world, ItemStack stack){*/

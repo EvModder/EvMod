@@ -588,7 +588,7 @@ public final class Configs implements IConfigHandler{
 	private static final Path CONFIG_FILE = CONFIG_DIR.resolve("configs.json");
 
 	private static JsonElement readConfig(Path file){
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		return JsonUtils.parseJsonFile(file);
 		//?} else {
 		/*return JsonUtils.parseJsonFile(file.toFile());*/
@@ -596,7 +596,7 @@ public final class Configs implements IConfigHandler{
 	}
 
 	private static boolean writeConfig(JsonObject root, Path file){
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		return JsonUtils.writeJsonToFile(root, file);
 		//?} else {
 		/*JsonUtils.writeJsonToFile(root, file.toFile());

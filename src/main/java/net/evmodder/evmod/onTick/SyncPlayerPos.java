@@ -29,7 +29,7 @@ public final class SyncPlayerPos implements TickListener{
 	private static final int getSyncWorldHash(final ClientLevel world){
 		final int vanillaId = MiscUtils.getDimensionId(world);
 		if(vanillaId != 3) return vanillaId;
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		return world.dimension().identifier().hashCode();
 		//?} else {
 		/*return world.dimension().location().hashCode();*/
@@ -150,7 +150,7 @@ public final class SyncPlayerPos implements TickListener{
 //					final boolean skinHasHat = textures.secure() && textures.texture() != null; 
 //					d.getSkinTextures()
 //					d.getDataTracker().set(PlayerEntity., modelParts);
-					//? >=1.21.11 {
+					//? if >=1.21.11 {
 					d.snapTo(x, y, z, yaw, pitch);
 					//?} else {
 					/*d.moveTo(x, y, z, yaw, pitch);*/

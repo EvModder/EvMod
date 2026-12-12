@@ -726,7 +726,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 
 		final Vec3 interactionPos = ife.position().add(0, 0.0625, 0);
 		final EntityHitResult hitResult = new EntityHitResult(ife, interactionPos);
-		//? >=26.1 {
+		//? if >=26.1 {
 		Minecraft.getInstance().gameMode.interact(player, ife, hitResult, InteractionHand.MAIN_HAND);
 		//?} else {
 		/*if(!Minecraft.getInstance().gameMode.interactAt(player, ife, hitResult, InteractionHand.MAIN_HAND).consumesAction())
@@ -873,7 +873,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 
 	private final void getMapIntoMainHand(LocalPlayer player, int slot, int bundleSlot){
 		assert slot != player.getInventory().getSelectedSlot()+36 || bundleSlot != -1;
-		//? >=26.1 {
+		//? if >=26.1 {
 		assert player.getMainHandItem() == player.getInventory().getSelectedItem();
 		//?}
 		assert player.getMainHandItem() == player.getInventory().getItem(player.getInventory().getSelectedSlot());

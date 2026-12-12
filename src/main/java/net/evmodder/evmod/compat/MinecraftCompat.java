@@ -8,7 +8,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.gui.screens.Screen;
-//? 1.21.4 {
+//? if 1.21.4 {
 /*import net.minecraft.client.gui.screens.GenericMessageScreen;*/
 //?}
 import net.minecraft.network.chat.ClickEvent;
@@ -20,7 +20,7 @@ import org.apache.commons.lang3.math.Fraction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-//? >=26.1 {
+//? if >=26.1 {
 import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.item.ItemStackTemplate;
 //?}
@@ -37,7 +37,7 @@ public final class MinecraftCompat{
 	private MinecraftCompat(){}
 
 	public static void sendOverlay(Player player, Component message){
-		//? >=26.1 {
+		//? if >=26.1 {
 		player.sendOverlayMessage(message);
 		//?} else {
 		/*player.displayClientMessage(message, true);*/
@@ -45,7 +45,7 @@ public final class MinecraftCompat{
 	}
 
 	public static void sendSystem(Player player, Component message){
-		//? >=26.1 {
+		//? if >=26.1 {
 		player.sendSystemMessage(message);
 		//?} else {
 		/*player.displayClientMessage(message, false);*/
@@ -53,7 +53,7 @@ public final class MinecraftCompat{
 	}
 
 	public static Screen screen(Minecraft client){
-		//? >=26.1 {
+		//? if >=26.1 {
 		return client.gui.screen();
 		//?} else {
 		/*return client.screen;*/
@@ -61,7 +61,7 @@ public final class MinecraftCompat{
 	}
 
 	public static PlayerTabOverlay tabList(Minecraft client){
-		//? >=26.1 {
+		//? if >=26.1 {
 		return client.gui.hud.getTabList();
 		//?} else {
 		/*return client.gui.getTabList();*/
@@ -69,7 +69,7 @@ public final class MinecraftCompat{
 	}
 
 	public static boolean isHudHidden(Minecraft client){
-		//? >=26.1 {
+		//? if >=26.1 {
 		return client.gui.hud.isHidden();
 		//?} else {
 		/*return client.options.hideGui;*/
@@ -77,7 +77,7 @@ public final class MinecraftCompat{
 	}
 
 	public static Stream<ItemStack> nonEmptyItems(ItemContainerContents contents){
-		//? >=26.1 {
+		//? if >=26.1 {
 		return contents.nonEmptyItemCopyStream();
 		//?} else {
 		/*return contents.nonEmptyStream();*/
@@ -85,21 +85,21 @@ public final class MinecraftCompat{
 	}
 
 	/** Ordered, borrowed item views; callers must not mutate legacy ItemStacks. */
-	//? >=26.1 {
+	//? if >=26.1 {
 	public static Stream<? extends ItemInstance> bundleItems(BundleContents contents){
 	//?} else {
 	/*public static Stream<ItemStack> bundleItems(BundleContents contents){*/
 	//?}
 		return Streams.stream(contents.items());
 	}
-	//? >=26.1 {
+	//? if >=26.1 {
 	public static Stream<? extends ItemInstance> nonEmptyItemViews(ItemContainerContents contents){
 	//?} else {
 	/*public static Stream<ItemStack> nonEmptyItemViews(ItemContainerContents contents){*/
 	//?}
 		return Streams.stream(contents.nonEmptyItems());
 	}
-	//? >=26.1 {
+	//? if >=26.1 {
 	public static int itemCount(ItemInstance item){
 		return item.count();
 	//?} else {
@@ -107,7 +107,7 @@ public final class MinecraftCompat{
 		return item.getCount();*/
 	//?}
 	}
-	//? >=26.1 {
+	//? if >=26.1 {
 	public static ItemInstance bundleItemView(BundleContents contents, int index){
 		return contents.items().get(index);
 	//?} else {
@@ -115,7 +115,7 @@ public final class MinecraftCompat{
 		return contents.getItemUnsafe(index);*/
 	//?}
 	}
-	//? >=26.1 {
+	//? if >=26.1 {
 	public static ItemStack itemStack(ItemInstance item){
 		return item instanceof ItemStack stack ? stack : ((ItemStackTemplate)item).create();
 	//?} else {
@@ -125,7 +125,7 @@ public final class MinecraftCompat{
 	}
 
 	public static ItemStack craftingRemainder(ItemStack stack){
-		//? >=26.1 {
+		//? if >=26.1 {
 		final ItemStackTemplate remainder = stack.getItem().getCraftingRemainder();
 		return remainder == null ? ItemStack.EMPTY : remainder.create();
 		//?} else {
@@ -134,7 +134,7 @@ public final class MinecraftCompat{
 	}
 
 	public static Fraction bundleWeight(BundleContents contents){
-		//? >=26.1 {
+		//? if >=26.1 {
 		return contents.weight().getOrThrow();
 		//?} else {
 		/*return contents.weight();*/
@@ -142,7 +142,7 @@ public final class MinecraftCompat{
 	}
 
 	public static ItemStack bundleItem(BundleContents contents, int index){
-		//? >=26.1 {
+		//? if >=26.1 {
 		return contents.items().get(index).create();
 		//?} else {
 		/*return contents.getItemUnsafe(index);*/
@@ -152,17 +152,17 @@ public final class MinecraftCompat{
 	public static Component newMapNotification(
 			String position, int color, ItemFrame frame, int x, int y, int z){
 		final MutableComponent message = Component.literal("New mapart: "+position+" \u2398 ").withColor(color);
-		//? >=26.1 {
+		//? if >=26.1 {
 		return message
 				.withStyle(style -> style.withClickEvent(new ClickEvent.CopyToClipboard(x+" "+y+" "+z)))
 				.withStyle(style -> style.withHoverEvent(new HoverEvent.ShowItem(ItemStackTemplate.fromStack(frame.getItem()))));
 		//?}
-		//? 1.21.11 {
+		//? if 1.21.11 {
 		/*return message
 				.withStyle(style -> style.withClickEvent(new ClickEvent.CopyToClipboard(x+" "+y+" "+z)))
 				.withStyle(style -> style.withHoverEvent(new HoverEvent.ShowItem(frame.getItem())));
 		*///?}
-		//? 1.21.4 {
+		//? if 1.21.4 {
 		/*return message
 				.withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, x+" "+y+" "+z)))
 				.withStyle(style -> style.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, frame.getItem().getHoverName())));*/
@@ -170,7 +170,7 @@ public final class MinecraftCompat{
 	}
 
 	public static void selectSlot(Inventory inventory, int slot){
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		inventory.setSelectedSlot(slot);
 		//?} else {
 		/*inventory.selected = slot;*/
@@ -178,7 +178,7 @@ public final class MinecraftCompat{
 	}
 
 	public static void disconnect(Minecraft client, Component reason){
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		client.disconnectFromWorld(reason);
 		//?} else {
 		/*client.disconnect(new GenericMessageScreen(reason));*/
@@ -186,7 +186,7 @@ public final class MinecraftCompat{
 	}
 
 	public static ClickEvent copyToClipboard(String text){
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		return new ClickEvent.CopyToClipboard(text);
 		//?} else {
 		/*return new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, text);*/
@@ -194,7 +194,7 @@ public final class MinecraftCompat{
 	}
 
 	public static HoverEvent showText(Component text){
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		return new HoverEvent.ShowText(text);
 		//?} else {
 		/*return new HoverEvent(HoverEvent.Action.SHOW_TEXT, text);*/
@@ -202,7 +202,7 @@ public final class MinecraftCompat{
 	}
 
 	public static ClickEvent openFile(String path){
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		return new ClickEvent.OpenFile(path);
 		//?} else {
 		/*return new ClickEvent(ClickEvent.Action.OPEN_FILE, path);*/

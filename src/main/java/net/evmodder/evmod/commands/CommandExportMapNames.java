@@ -29,7 +29,7 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-//? >=26.1 {
+//? if >=26.1 {
 import net.minecraft.world.item.ItemInstance;
 //?}
 import net.minecraft.world.item.ItemStack;
@@ -54,7 +54,7 @@ public final class CommandExportMapNames{
 
 	// Accessed by: MixinUpdateContainerContentsMapNames, MixinUpdateItemFrameContentsMapNames
 	public static final void addMapName(final String name){MAP_NAMES.add(name);}
-	//? >=26.1 {
+	//? if >=26.1 {
 	// Accessed by: MixinUpdateInventoryContentsMapNames
 	public static final void addMapName(final ItemInstance stack){
 	//?} else {

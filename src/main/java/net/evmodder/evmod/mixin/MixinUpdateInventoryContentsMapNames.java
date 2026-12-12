@@ -5,7 +5,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.evmodder.evmod.apis.InvUtils;
 import net.evmodder.evmod.onTick.UpdateInventoryContents;
 import net.evmodder.evmod.commands.CommandExportMapNames;
-//? >=26.1 {
+//? if >=26.1 {
 import net.minecraft.world.item.ItemInstance;
 //?}
 import net.minecraft.world.item.ItemStack;
@@ -26,7 +26,7 @@ abstract class MixinUpdateInventoryContentsMapNames{
 	}
 
 	@ModifyExpressionValue(method="addMapStateIds", at={
-		//? >=26.1 {
+		//? if >=26.1 {
 		@At(value="INVOKE", desc=@Desc(owner=InvUtils.class, value="getAllNestedItemViews", args=ItemInstance.class, ret=Stream.class)),
 		@At(value="INVOKE", desc=@Desc(owner=InvUtils.class, value="getAllNestedItemViewsExcludingBundles", args=ItemInstance.class, ret=Stream.class))
 		//?} else {
@@ -34,7 +34,7 @@ abstract class MixinUpdateInventoryContentsMapNames{
 		@At(value="INVOKE", desc=@Desc(owner=InvUtils.class, value="getAllNestedItemViewsExcludingBundles", args=ItemStack.class, ret=Stream.class))*/
 		//?}
 	}, require=2, allow=2)
-	//? >=26.1 {
+	//? if >=26.1 {
 	private static Stream<ItemInstance> collectNestedMapNames(Stream<ItemInstance> maps){
 	//?} else {
 	/*private static Stream<ItemStack> collectNestedMapNames(Stream<ItemStack> maps){*/

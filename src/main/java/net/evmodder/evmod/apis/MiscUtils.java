@@ -137,7 +137,7 @@ public class MiscUtils{
 	}
 
 	public static final UUID getPearlUUID(final ThrownEnderpearl epearl){
-		//? >=1.21.11 {
+		//? if >=1.21.11 {
 		var ref = ((AccessorProjectile)epearl).getOwnerReference();
 		return ref == null ? null : ref.getUUID();
 		//?} else {

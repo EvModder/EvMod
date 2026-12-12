@@ -21,7 +21,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Action;
-//? >=26.3 {
+//? if >=26.3 {
 import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 //?} else {
 /*import net.minecraft.network.protocol.game.ServerboundSwingPacket;*/
@@ -45,7 +45,7 @@ public final class CommandPearlRescue{
 		Main.LOGGER.info("[Pearl Rescue] {}", text);
 		final Minecraft client = Minecraft.getInstance();
 		if(client.player != null){
-			//? >=26.1 {
+			//? if >=26.1 {
 			client.player.sendSystemMessage(Component.literal("[Pearl Rescue] "+text).withStyle(color));
 			//?} else {
 			/*client.player.displayClientMessage(Component.literal("[Pearl Rescue] "+text).withStyle(color), false);*/
@@ -92,7 +92,7 @@ public final class CommandPearlRescue{
 		if(now - nextAntiAfkNanos < 0) return;
 		nextAntiAfkNanos = now + 30_000_000_000L;
 		// Animation packet only: never attack/use the aimed block, move, or rotate for anti-AFK.
-		//? >=26.3 {
+		//? if >=26.3 {
 		watch.connection.send(ServerboundPunchPacket.INSTANCE);
 		//?} else {
 		/*watch.connection.send(new ServerboundSwingPacket(InteractionHand.MAIN_HAND));*/
