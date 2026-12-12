@@ -30,6 +30,7 @@ final class LegacySettingsMigration{
 		// TODO: remove these legacy-patches in a future version
 		final String mapGroupDir = (storeDataInInstanceFolder ? FabricLoader.getInstance().getGameDir()
 				: FabricLoader.getInstance().getConfigDir())+"/"+Main.MOD_ID+"/mapart_groups/";
+		if(!Files.isDirectory(Paths.get(mapGroupDir))) return;
 		try(var files = Files.walk(Paths.get(mapGroupDir))){
 			final List<Path> paths = files.filter(Files::isRegularFile)
 					.filter(p -> (p.getFileName().toString().indexOf('.') == -1 || (

@@ -152,10 +152,8 @@ public class MapStateCacher{
 	 * was, as soon as {@code superseded} turns true. */
 	private static final boolean writeCacheFile(String server, String filename, HashMap<?, ?> cache, BooleanSupplier superseded){
 		if(cache.isEmpty()) return new File(FileIO.DIR+filename).delete();
-		File dir = new File(FileIO.DIR+DIR);
-		if(!dir.isDirectory()){Main.LOGGER.info("MapStateCacher: Creating dir '"+dir.getName()+"'"); dir.mkdir();}
-		dir = new File(FileIO.DIR+DIR+server);
-		if(!dir.isDirectory()){Main.LOGGER.info("MapStateCacher: Creating dir '"+dir.getName()+"'"); dir.mkdir();}
+		final File dir = new File(FileIO.DIR+DIR+server);
+		if(!dir.isDirectory()){Main.LOGGER.info("MapStateCacher: Creating dir '"+DIR+server+"'"); dir.mkdirs();}
 		// Write a temporary file and swap it in, so an interrupted save (e.g. the game exiting) leaves the old file intact.
 		final File file = new File(FileIO.DIR+filename), tmp = new File(FileIO.DIR+filename+".tmp");
 		// The file stream is its own resource: when a superseded write aborts, the object stream's close() throws before closing it.

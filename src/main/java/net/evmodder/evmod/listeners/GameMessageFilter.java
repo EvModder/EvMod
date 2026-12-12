@@ -77,7 +77,7 @@ public final class GameMessageFilter{
 			}
 
 			File dir = new File(FileIO.DIR+"ignores/");
-			if(!dir.isDirectory()){Main.LOGGER.info("MsgFilter: Creating dir '"+dir.getName()+"'"); dir.mkdir();}
+			if(!dir.isDirectory()){Main.LOGGER.info("MsgFilter: Creating dir '"+dir.getName()+"'"); dir.mkdirs();}
 			FileIO.writeObject("ignores/"+uuid+".cache", ignoreList);
 		});
 	}
