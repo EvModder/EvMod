@@ -130,11 +130,16 @@ abstract class MixinWidgetConfigOption extends WidgetConfigOptionBase<GuiConfigs
 				/*addTextField(textFieldI, changeListener);*/
 				//?}
 			}
-			//? if >=26.1 {
-			@Override public void render(GuiContext guiContext, int mouseX, int mouseY, boolean selected){
-				textFieldI.extractRenderState(guiContext.getGuiGraphics(), mouseX, mouseY, 0f);
+			//? if >=26.4 {
+			@Override public void render(GuiContext guiContext, boolean selected){
+				textFieldI.extractRenderState(guiContext.getGuiGraphics());
 			}
 			//?}
+			//? if >=26.1 <26.4 {
+			/*@Override public void render(GuiContext guiContext, int mouseX, int mouseY, boolean selected){
+				textFieldI.extractRenderState(guiContext.getGuiGraphics(), mouseX, mouseY, 0f);
+			}
+			*///?}
 			//? if 1.21.11 {
 			/*@Override public void render(GuiContext guiContext, int mouseX, int mouseY, boolean selected){
 				textFieldI.render(guiContext.getGuiGraphics(), mouseX, mouseY, 0f);
@@ -233,18 +238,18 @@ abstract class MixinWidgetConfigOption extends WidgetConfigOptionBase<GuiConfigs
 		//?}
 		junkSlots$OURS.setValue(Hotkeys.EBOUNCE_EMPTY_SLOTS.getStringValue());
 		reset.setEnabled(Hotkeys.EBOUNCE_EJECT_JUNK.isModified() || Hotkeys.EBOUNCE_EMPTY_SLOTS.isModified());
-		addButton(toggle, (button, mouseButton)->{
+		addButton(toggle, ConfigGui.onPress((button, mouseButton) -> {
 			reset.setEnabled(Hotkeys.EBOUNCE_EJECT_JUNK.isModified() || Hotkeys.EBOUNCE_EMPTY_SLOTS.isModified(junkSlots$OURS.getValue()));
-			host.getButtonPressListener().actionPerformedWithButton(button, mouseButton);
-		});
-		addButton(reset, (button, mouseButton)->{
+			host.getButtonPressListener().handleAction(button, mouseButton);
+		}));
+		addButton(reset, ConfigGui.onPress((button, mouseButton) -> {
 			Hotkeys.EBOUNCE_EJECT_JUNK.resetToDefault();
 			Hotkeys.EBOUNCE_EMPTY_SLOTS.resetToDefault();
 			junkSlots$OURS.setValue(Hotkeys.EBOUNCE_EMPTY_SLOTS.getStringValue());
 			toggle.updateDisplayString();
 			reset.setEnabled(false);
-			host.getButtonPressListener().actionPerformedWithButton(button, mouseButton);
-		});
+			host.getButtonPressListener().handleAction(button, mouseButton);
+		}));
 	}
 
 	@Unique private final boolean isOurConfigGui(){

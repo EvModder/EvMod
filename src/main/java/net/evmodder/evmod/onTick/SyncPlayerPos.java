@@ -3,6 +3,7 @@ package net.evmodder.evmod.onTick;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import net.evmodder.evmod.Main;
 import net.evmodder.evmod.apis.MiscUtils;
 import net.evmodder.evmod.apis.PlayerPosIPC;
@@ -13,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.util.ByIdMap;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
@@ -21,6 +23,7 @@ public final class SyncPlayerPos implements TickListener{
 	private final static boolean ONLY_SHOW_PLAYERS_IN_LOADED_CHUNKS = true;
 	private final static long STALE_TIMEOUT_NS = 15_000l * 1000000l;
 	private final static ByteBuffer bb = ByteBuffer.allocate(PlayerPosIPC.DATA_SIZE);
+	private final static IntFunction<Pose> POSE_BY_ID = ByIdMap.continuous(Pose::id, Pose.values(), ByIdMap.OutOfBoundsStrategy.ZERO);
 	private final Minecraft client = Minecraft.getInstance();
 
 	private ClientLevel syncLevel;
@@ -163,7 +166,7 @@ public final class SyncPlayerPos implements TickListener{
 				final RemotePlayer dummy = syncedPlayer.entity;
 				dummy.setYHeadRot(bb.getFloat());
 				dummy.setDeltaMovement(bb.getDouble(), bb.getDouble(), bb.getDouble());
-				dummy.setPose(Pose.BY_ID.apply(bb.getInt()));
+				dummy.setPose(POSE_BY_ID.apply(bb.getInt()));
 				dummy.setPos(x, y, z);
 				dummy.setYRot(yaw);
 				dummy.setXRot(pitch);

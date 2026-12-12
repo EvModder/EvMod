@@ -20,7 +20,6 @@ import net.evmodder.evmod.mixin.AccessorPlayerTabOverlay;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.game.ServerboundSelectBundleItemPacket;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -166,8 +165,7 @@ public final class ClickUtils{
 		final AccessorPlayerTabOverlay playerListHudAccessor = (AccessorPlayerTabOverlay)tabList(client);
 		final Component footerText = playerListHudAccessor.getFooter();
 		if(footerText == null) return TICK_DURATION_NANOS/1_000_000l;
-		final MutableComponent text = Component.empty(); footerText.toFlatList().forEach(text::append);
-		final String footerStr = TextUtils_New.stripColorAndFormats(text.getString());
+		final String footerStr = TextUtils_New.stripColorAndFormats(footerText.getString());
 		//§819.90 tps — 692 players online — 92 ping
 		final Matcher matcher = tpsPattern.matcher(footerStr);
 		if(!matcher.find()) return TICK_DURATION_NANOS/1_000_000l;

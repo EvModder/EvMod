@@ -2,10 +2,16 @@ package net.evmodder.evmod;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import fi.dy.masa.malilib.config.IConfigBase;
 import fi.dy.masa.malilib.gui.GuiConfigsBase;
 import fi.dy.masa.malilib.gui.button.ButtonBase;
 import fi.dy.masa.malilib.gui.button.ButtonGeneric;
+//? if >=26.4 {
+import fi.dy.masa.malilib.gui.button.IButtonActionHandler;
+//?} else {
+/*import fi.dy.masa.malilib.gui.button.IButtonActionListener;*/
+//?}
 import fi.dy.masa.malilib.util.StringUtils;
 
 public class ConfigGui extends GuiConfigsBase{
@@ -29,17 +35,25 @@ public class ConfigGui extends GuiConfigsBase{
 		setConfigWidth(224);
 	}
 
+	//? if >=26.4 {
+	public static IButtonActionHandler onPress(BiConsumer<ButtonBase, Integer> action){
+		return (button, mouseButton) -> {action.accept(button, mouseButton); return true;};
+	}
+	//?} else {
+	/*public static IButtonActionListener onPress(BiConsumer<ButtonBase, Integer> action){return action::accept;}*/
+	//?}
+
 	private int createButton(int x, int y, ConfigGuiTab tab){
 		ButtonGeneric button = new ButtonGeneric(x, y, -1, 20,
 				tab == ConfigGuiTab.DATABASE ? StringUtils.translate(configs.dataTabTranslationKey) : tab.getDisplayName(), tab.getDescription());
 		button.setEnabled(tab.ordinal() != configs.guiTab);
-		addButton(button, (ButtonBase _, int _)->{
+		addButton(button, onPress((_, _) -> {
 			if(configs.guiTab == tab.ordinal()) return;
 			configs.guiTab = tab.ordinal();
 			reCreateListWidget();
 			getListWidget().resetScrollbarPosition();
 			initGui();
-		});
+		}));
 		return button.getWidth() + 2;
 	}
 

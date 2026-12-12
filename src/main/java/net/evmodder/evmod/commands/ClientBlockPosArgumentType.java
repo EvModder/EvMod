@@ -10,7 +10,7 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
-import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import net.minecraft.commands.arguments.coordinates.WorldCoordinates;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -137,7 +137,7 @@ public class ClientBlockPosArgumentType implements ArgumentType<BlockPos>{
 			}
 		}
 		reader.setCursor(i);
-		throw Vec3Argument.ERROR_NOT_COMPLETE.createWithContext(reader);
+		throw WorldCoordinates.ERROR_NOT_COMPLETE_3D.createWithContext(reader);
 	}
 
 	public static boolean isAllowedInteger(final char c){

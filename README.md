@@ -11,6 +11,7 @@ Usage details are over [on Modrinth](https://modrinth.com/mod/evmod).
 - Minecraft 1.21.11
 - Minecraft 26.2
 - Minecraft 26.3
+- Minecraft 26.4 and 26.4.1
 
 ## Build commands
 

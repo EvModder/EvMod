@@ -24,7 +24,11 @@ abstract class MixinAbstractContainerScreenTitle<T extends AbstractContainerMenu
 	}
 
 	@Inject(method="extractLabels", at=@At("TAIL"))
-	private final void replaceScreenTitleForCurrentContainer(GuiGraphicsExtractor context, int _mouseX, int _mouseY, CallbackInfo _ci){
+	//? if >=26.4 {
+	private final void replaceScreenTitleForCurrentContainer(GuiGraphicsExtractor context, CallbackInfo _ci){
+	//?} else {
+	/*private final void replaceScreenTitleForCurrentContainer(GuiGraphicsExtractor context, int _mouseX, int _mouseY, CallbackInfo _ci){*/
+	//?}
 		if(AccessorUpdateContainerContents.customTitle() == null) return;
 		context.text(font, AccessorUpdateContainerContents.customTitle(), titleLabelX, titleLabelY, 0xFF404040, false);
 	}

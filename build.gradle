@@ -53,7 +53,7 @@ loom {
 	runConfigs.clear()
 }
 
-def isPrimaryEclipseVersion = sc.current.version == '26.3'
+def isPrimaryEclipseVersion = sc.current.version == '26.4'
 
 eclipse {
 	classpath {
@@ -169,7 +169,7 @@ processResources {
 		mod_name			: modName,
 		mod_version			: modVersion,
 		loader_version		: loaderVersion,
-		minecraft_version	: sc.current.version,
+		minecraft_version	: sc.current.version == '26.4' ? '>=26.4 <=26.4.1' : sc.current.version,
 		malilib_version		: malilibVersion,
 		java_version		: requiredJava.majorVersion,
 		java_compatibility	: "JAVA_${requiredJava.majorVersion}",

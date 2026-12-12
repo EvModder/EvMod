@@ -13,7 +13,7 @@ import net.evmodder.evmod.keybinds.KeybindInventoryRestock;
 import net.evmodder.evmod.listeners.BlockClickListener;
 import net.evmodder.evmod.apis.PlayerUnload;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
@@ -87,7 +87,7 @@ public final class ContainerOpenCloseListener implements TickListener{
 				waitingForContents = currentlyViewingContainer = true;
 				slots = sh.slots;
 				currentlyViewingEchest = Configs.Database.MAP_CACHE_BY_EC_POS.getBooleanValue()
-						&& screen(client).getTitle().contains(Component.translatable("container.enderchest"));
+						&& screen(client).getTitle().getContents() instanceof TranslatableContents title && title.getKey().equals("container.enderchest");
 				restoreWhenContentsArrive(client, sh);
 			}
 		}

@@ -28,7 +28,7 @@ public class CommandSeen{
 					.executes(ctx->{
 						//ctx.getArgument("name", EntitySelector.class).getPlayer(ctx.getSource());
 						String name = ctx.getArgument("name", String.class);
-						for(String onlinePlayerName : ctx.getSource().getOnlinePlayerNames()) if(onlinePlayerName.equals(name)){
+						for(String onlinePlayerName : ctx.getSource().onlinePlayerNames()) if(onlinePlayerName.equals(name)){
 							ctx.getSource().sendFeedback(Component.literal(onlinePlayerName+" is online").withStyle(ChatFormatting.GRAY));
 							return Command.SINGLE_SUCCESS;
 						}

@@ -3,7 +3,7 @@ plugins {
 }
 
 // Keep the newest supported version native; advance active and vcsVersion together on version bumps.
-stonecutter.active '26.3'
+stonecutter.active '26.4'
 
 stonecutter.parameters {
 	replacements {
@@ -69,6 +69,14 @@ stonecutter.parameters {
 			replace 'blockPosArray.add(new BlockPos(bp))', 'blockPosArray.add(bp.immutable())'
 			replace 'BlockPos.withinManhattan(playerPos, REACH, REACH, REACH)', 'BlockPos.withinBoxByManhattanDistance(playerPos, REACH, REACH, REACH)'
 			replace 'BlockPos.withinManhattan(startPos, REACH, REACH, REACH)', 'BlockPos.withinBoxByManhattanDistance(startPos, REACH, REACH, REACH)'
+		}
+
+		// 26.4 and MaLiLib 0.31 renamed these while preserving their behavior.
+		string(current.parsed >= '26.4') {
+			replace 'getSource().getOnlinePlayerNames()', 'getSource().onlinePlayerNames()'
+			replace 'net.minecraft.commands.arguments.coordinates.Vec3Argument', 'net.minecraft.commands.arguments.coordinates.WorldCoordinates'
+			replace 'Vec3Argument.ERROR_NOT_COMPLETE', 'WorldCoordinates.ERROR_NOT_COMPLETE_3D'
+			replace '.getButtonPressListener().actionPerformedWithButton(', '.getButtonPressListener().handleAction('
 		}
 	}
 }

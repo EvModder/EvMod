@@ -22,7 +22,7 @@ public class CommandSendAs{
 						//ctx.getArgument("name", EntitySelector.class).getPlayer(ctx.getSource());
 						String name = ctx.getArgument("name", String.class);
 						boolean targetIsOnline = false;
-						for(String onlinePlayerName : ctx.getSource().getOnlinePlayerNames()) if(onlinePlayerName.equals(name)) targetIsOnline = true;
+						for(String onlinePlayerName : ctx.getSource().onlinePlayerNames()) if(onlinePlayerName.equals(name)) targetIsOnline = true;
 						if(!targetIsOnline){
 							ctx.getSource().sendError(Component.literal(name+" does not appear to be online"));
 							return 1;
