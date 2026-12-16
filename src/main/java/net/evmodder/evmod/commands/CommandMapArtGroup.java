@@ -140,7 +140,7 @@ public class CommandMapArtGroup{
 			for(UUID uuid : in1Not2) bb1.putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits());
 			saveGroupFile("in_"+groupName1+"_NOT_IN_"+groupName2, bb1.array());  //TODO: comment out this line unless arg for write-to-file
 			if(in2Not1.isEmpty()){
-				colorIds1.removeIf(in1Not2::contains);
+				colorIds1.retainAll(colorIds2);
 				MapGroupUtils.setCurrentGroup(activeGroup = colorIds1);
 				activeGroupName = "in_"+groupName1+"_AND_IN_"+groupName2;
 				source.sendError(Component.translatable(PREFIX+"compare.create", activeGroupName, colorIds1.size()).withColor(CREATE_COLOR));
@@ -154,7 +154,7 @@ public class CommandMapArtGroup{
 			saveGroupFile("in_"+groupName2+"_NOT_IN_"+groupName1, bb2.array());  //TODO: comment out this line unless arg for write-to-file
 //			if(in1Not2.isEmpty()){
 			int colorIds2OriginalSize = colorIds2.size();
-				colorIds2.removeIf(in2Not1::contains);
+				colorIds2.retainAll(colorIds1);
 //				MapGroupUtils.setCurrentGroup(activeGroup = new HashSet<>(in2Not1));
 //				activeGroupName = in2Not1Name;
 //				source.sendFeedback(Text.literal("Created group '"+in2Not1Name+"' and set as active (ids: "+in2Not1.size()+")").withColor(CREATE_COLOR));

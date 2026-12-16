@@ -17,7 +17,7 @@
 	"evmod.command.mapartgroup.compare.needsSecondGroup": "Specify a 2nd group to compare against",
 	"evmod.command.mapartgroup.compare.identical": "MapArtGroups %s and %s are identical",
 	"evmod.command.mapartgroup.compare.create": "Created group '%s' and set as active (ids: %s)",
-	"evmod.command.mapartgroup.compare.intersection": "Using set-intersection as active group (ids: (%s-%s)+(%s-%s)=%s)",
+	"evmod.command.mapartgroup.compare.intersection": "Mapas en la intersección activa: (%s − %s) = (%s − %s) = %s",
 
 	"evmod.command.mapartgroup.create.needsName": "Command requires a single MapArtGroup name (no commas)",
 	"evmod.command.mapartgroup.create.alreadyExists": "MapArtGroup '%s' already exists!\nTo overwrite it, add 'confirm' to the end of the command",
