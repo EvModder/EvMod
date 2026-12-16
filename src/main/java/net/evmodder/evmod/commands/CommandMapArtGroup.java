@@ -4,10 +4,10 @@ import static net.evmodder.evmod.compat.MinecraftCompat.copyToClipboard;
 import static net.evmodder.evmod.compat.MinecraftCompat.showText;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -19,7 +19,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import fi.dy.masa.malilib.util.StringUtils;
@@ -365,48 +364,28 @@ public class CommandMapArtGroup{
 		return 1;
 	}
 
-	private CompletableFuture<Suggestions> getGroupNameSuggestions(CommandContext<?> ctx, SuggestionsBuilder builder, boolean newGroup){
-		String groupArg = "";
-		try{groupArg = ctx.getArgument("group2", String.class);} catch(IllegalArgumentException e){}
-		if(groupArg.isEmpty()){
-			try{groupArg = ctx.getArgument("group", String.class);} catch(IllegalArgumentException e){}
-		}
+	private CompletableFuture<Suggestions> getGroupNameSuggestions(SuggestionsBuilder builder, boolean newGroup){
+		final String groupArg = builder.getRemaining();
 		if(newGroup || !new File(FileIO.DIR+DIR).exists()){
 			builder.suggest(groupArg.isEmpty() ? "test" : groupArg);
 			return builder.buildFuture();
 		}
-		final String resolvedGroups, wipGroup;
-		{
-			final int i = groupArg.lastIndexOf(',')+1;
-			if(i == 0){resolvedGroups = null; wipGroup = groupArg;}
-			else{resolvedGroups = groupArg.substring(0, i); wipGroup = groupArg.substring(i);}
-		}
-		final String resolvedDirs, wipName;
-		final Path dir;
-		{
-			final int i = wipGroup.lastIndexOf('/')+1;
-			if(i == 0){resolvedDirs = null; wipName = wipGroup; dir = Paths.get(FileIO.DIR+DIR);}
-			else{resolvedDirs = wipGroup.substring(0, i); wipName = wipGroup.substring(i); dir = Paths.get(FileIO.DIR+DIR+resolvedDirs);}
-		}
-		if(!dir.toFile().isDirectory()) return builder.buildFuture();
+		final int start = Math.max(groupArg.lastIndexOf(','), groupArg.lastIndexOf('+'))+1;
+		final String prefix = groupArg.substring(0, start), group = groupArg.substring(start);
+		final List<String> selected = prefix.isEmpty() ? List.of() : Arrays.asList(prefix.split("[,+]"));
+		final int slash = group.lastIndexOf('/')+1;
+		final String folder = group.substring(0, slash), partial = group.substring(slash);
+		final Path dir = Path.of(FileIO.DIR+DIR+folder);
+		if(!Files.isDirectory(dir)) return builder.buildFuture();
 
-		Stream<String> names;
-		try{names = Files.list(dir).map(p -> p.getFileName().toString() + (Files.isDirectory(p) ? "/" : ""));}
-		catch(IOException e){e.printStackTrace(); return null;}
-		names = names
-				.filter(n -> n.endsWith(FILE_EXT) || n.endsWith("/") || n.indexOf('.') == -1)
-				.filter(n -> n.startsWith(wipName))
-				.map(n -> n.endsWith(FILE_EXT) ? n.substring(0, n.length()-FILE_EXT.length()) : n);
-		if(resolvedDirs != null){
-			Main.LOGGER.info("debug: resolvedDirs="+resolvedDirs);
-			names = names.map(n -> resolvedDirs+n);
+		try(Stream<Path> files = Files.list(dir)){
+			files.map(p -> p.getFileName().toString() + (Files.isDirectory(p) ? "/" : ""))
+					.filter(n -> n.startsWith(partial) && (n.endsWith(FILE_EXT) || n.endsWith("/") || n.indexOf('.') == -1))
+					.map(n -> folder+(n.endsWith(FILE_EXT) ? n.substring(0, n.length()-FILE_EXT.length()) : n))
+					.filter(n -> !selected.contains(n))
+					.forEach(n -> builder.suggest(prefix+n));
 		}
-		if(resolvedGroups != null){
-			final String resolvedGroupsWithCommasAround = ","+resolvedGroups;
-			Main.LOGGER.info("debug: resolvedGroups="+resolvedGroupsWithCommasAround);
-			names = names.filter(n -> !resolvedGroupsWithCommasAround.contains(","+n+",")).map(n -> resolvedGroups+n);
-		}
-		names.forEach(builder::suggest);
+		catch(IOException | UncheckedIOException e){Main.LOGGER.warn("Could not list map groups", e);}
 		return builder.buildFuture();
 	}
 
@@ -414,7 +393,7 @@ public class CommandMapArtGroup{
 	private LiteralArgumentBuilder<FabricClientCommandSource> oneGroupSubcommand(final Command cmd){
 		return ClientCommands.literal(cmd.translation).then(
 			ClientCommands.argument("group", SepStringArgumentType.word(' '))
-			.suggests((ctx, builder) -> getGroupNameSuggestions(ctx, builder, /*newGroup=*/false))
+			.suggests((_, builder) -> getGroupNameSuggestions(builder, /*newGroup=*/false))
 			.executes(ctx -> runCommand(asTextListener(ctx.getSource()), cmd,
 					ctx.getArgument("group", String.class).split("[,+]"), /*groups2=*/null))
 		);
@@ -446,10 +425,10 @@ public class CommandMapArtGroup{
 					ClientCommands.literal(Command.COMPARE.translation)
 					.then(
 						ClientCommands.argument("group", SepStringArgumentType.word(' '))
-						.suggests((ctx, builder) -> getGroupNameSuggestions(ctx, builder, /*newGroup=*/false))
+						.suggests((_, builder) -> getGroupNameSuggestions(builder, /*newGroup=*/false))
 						.then(
 							ClientCommands.argument("group2", SepStringArgumentType.word(' '))
-							.suggests((ctx, builder) -> getGroupNameSuggestions(ctx, builder, /*newGroup=*/false))
+							.suggests((_, builder) -> getGroupNameSuggestions(builder, /*newGroup=*/false))
 							.executes(ctx -> runCommand(asTextListener(ctx.getSource()), Command.COMPARE,
 									ctx.getArgument("group", String.class).split("[,+]"), ctx.getArgument("group2", String.class).split("[,+]")))
 						)
@@ -459,7 +438,7 @@ public class CommandMapArtGroup{
 					ClientCommands.literal(Command.CREATE.translation)
 					.then(
 						ClientCommands.argument("group", SepStringArgumentType.word(' '))
-						.suggests((ctx, builder) -> getGroupNameSuggestions(ctx, builder, /*newGroup=*/true))
+						.suggests((_, builder) -> getGroupNameSuggestions(builder, /*newGroup=*/true))
 						.executes(ctx -> runCommand(asTextListener(ctx.getSource()), Command.CREATE,
 								ctx.getArgument("group", String.class).split("[,+]"), /*groups2=*/null))
 						.then(
@@ -477,7 +456,7 @@ public class CommandMapArtGroup{
 					ClientCommands.literal(Command.EXPAND.translation)
 					.then(
 						ClientCommands.argument("group", SepStringArgumentType.word(' '))
-						.suggests((ctx, builder) -> getGroupNameSuggestions(ctx, builder, /*newGroup=*/false))
+						.suggests((_, builder) -> getGroupNameSuggestions(builder, /*newGroup=*/false))
 						.executes(ctx -> runCommand(asTextListener(ctx.getSource()), Command.EXPAND,
 								ctx.getArgument("group", String.class).split("[,+]"), /*groups2=*/null))
 						.then(
@@ -491,7 +470,7 @@ public class CommandMapArtGroup{
 					ClientCommands.literal(Command.INSERT.translation)
 					.then(
 						ClientCommands.argument("group", SepStringArgumentType.word(' '))
-						.suggests((ctx, builder) -> getGroupNameSuggestions(ctx, builder, /*newGroup=*/false))
+						.suggests((_, builder) -> getGroupNameSuggestions(builder, /*newGroup=*/false))
 						.executes(ctx -> runCommand(asTextListener(ctx.getSource()), Command.INSERT,
 								ctx.getArgument("group", String.class).split("[,+]"), /*groups2=*/null))
 						.then(
