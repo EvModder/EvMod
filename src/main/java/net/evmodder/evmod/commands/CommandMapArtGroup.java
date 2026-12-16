@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -52,7 +53,7 @@ public class CommandMapArtGroup{
 
 		final String translation;
 		Command(){
-			final String name = name().toLowerCase();
+			final String name = name().toLowerCase(Locale.ROOT);
 //			translation = Text.translatableWithFallback(PREFIX+"subcommand."+name, name).getString();
 			translation = StringUtils.getTranslatedOrFallback(PREFIX+"subcommand."+name, name);
 		}
@@ -414,7 +415,7 @@ public class CommandMapArtGroup{
 		}
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, _) -> {
 			dispatcher.register(
-				ClientCommands.literal(getClass().getSimpleName().substring(7).toLowerCase())
+				ClientCommands.literal(getClass().getSimpleName().substring(7).toLowerCase(Locale.ROOT))
 				.executes(ctx->{
 					ctx.getSource().sendError(Component.translatable(PREFIX+"missingSubcommand"));
 //					ctx.getSource().sendError(Text.literal("Missing subcommand: set/create/expand/insert <g>, compare <g1> <g2>, or reset"));

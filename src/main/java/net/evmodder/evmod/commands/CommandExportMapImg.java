@@ -20,6 +20,7 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -653,7 +654,7 @@ public final class CommandExportMapImg{
 				return builder.buildFuture();
 			});
 			dispatcher.register(
-				ClientCommands.literal(getClass().getSimpleName().substring(7).toLowerCase()/*"mapwallimg"*/)
+				ClientCommands.literal(getClass().getSimpleName().substring(7).toLowerCase(Locale.ROOT)/*"mapwallimg"*/)
 				.executes(this::runCommandNoArg)
 				.then(ClientCommands.argument("as_NxM", StringArgumentType.word()).executes(this::runCommandNoArg))
 				.then(
