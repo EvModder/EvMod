@@ -450,9 +450,9 @@
 	// "evmod.config.database.comment.placementWarn": "",
 
 	"evmod.config.database.name.mapStateCache": "mapCache",
-	"evmod.config.database.comment.mapStateCache": "Preserves cached map previews in player's inventory or echest between sessions\n(since MapStates get unloaded when you log off 2b2t)",
+	"evmod.config.database.comment.mapStateCache": "Keep map previews in memory or on disk.\nDisk copies survive game restarts.",
 	"evmod.config.database.name.mapStateCacheUnlocked": "mapCacheUnlocked",
-	// "evmod.config.database.comment.mapStateCacheUnlocked": "",
+	"evmod.config.database.comment.mapStateCacheUnlocked": "Also cache unlocked maps. Their images can change.",
 	"evmod.config.database.name.mapStateCacheById": "mapCache: by MapId",
 	"evmod.config.database.comment.mapStateCacheById": "Does not work on 2b2t!",
 	"evmod.config.database.name.mapStateCacheByName": "mapCache: by ItemName",
@@ -464,7 +464,7 @@
 	"evmod.config.database.name.mapStateCacheByContainerPos": "mapCache: by container slot",
 	"evmod.config.database.comment.mapStateCacheByContainerPos": "Unreliable for shared containers (non-solo bases)",
 	"evmod.config.database.name.mapLoadCached": "mapLoad: include cached maps",
-	"evmod.config.database.comment.mapLoadCached": "The mapLoad hotkey also loads maps showing a cached preview, to get the server's image.\nMaps the server sends nothing for (e.g. censored) are skipped until you change worlds",
+	"evmod.config.database.comment.mapLoadCached": "Ask the server for a fresh image even when\na cached preview is available. On timeout,\nskip that preview until you change worlds.",
 
 	"evmod.config.database.name.saveSeenMapArt": "saveMapArtHashCodes*",
 	"evmod.config.database.comment.saveSeenMapArt": "Save MapArt HashCodes to a file",
