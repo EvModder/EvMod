@@ -430,8 +430,8 @@ public final class CommandExportMapImg{
 		if(targetIFrame == null){
 			// Try checking in inventory
 			final int cmdFeedbackStatus = runCommandInInventory(ctx);
-			if(cmdFeedbackStatus == 1) ctx.getSource().sendError(Component.literal("No mapwall (in front of cursor) detected"));
-			else ctx.getSource().sendError(Component.literal("No mapwall (in front of cursor) detected, so exported maps from inventory"));
+			if(cmdFeedbackStatus == 1) ctx.getSource().sendError(Component.literal("No mapwall in front of cursor, no inventory maps found."));
+			else ctx.getSource().sendFeedback(Component.literal("No mapwall in front of cursor, exporting inventory maps").withStyle(ChatFormatting.YELLOW));
 			return cmdFeedbackStatus;
 		}
 		// Fetch from iframe wall
