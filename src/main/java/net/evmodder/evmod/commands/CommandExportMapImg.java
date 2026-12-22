@@ -3,7 +3,7 @@ package net.evmodder.evmod.commands;
 import static net.evmodder.evmod.compat.MinecraftCompat.nonEmptyItemViews;
 import static net.evmodder.evmod.compat.MinecraftCompat.bundleItems;
 import static net.evmodder.evmod.compat.MinecraftCompat.itemStack;
-import static net.evmodder.evmod.compat.MinecraftCompat.openFile;
+import static net.evmodder.evmod.compat.MinecraftCompat.fileLink;
 
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -144,7 +144,7 @@ public final class CommandExportMapImg{
 		return img;
 	}
 
-	private String lastRelPath = null;
+	private File lastImgFile;
 	//? >=26.1 {
 	private final int genImgForMapsInInv(final FabricClientCommandSource source, final List<? extends ItemInstance> inventory, final String name, final int width,
 	//?} else {
@@ -162,7 +162,8 @@ public final class CommandExportMapImg{
 			final BufferedImage img = drawImgForMapStates(source, combine ? allMaps : unnestedMaps, w);
 
 			if(!new File(FileIO.DIR+MAP_EXPORT_DIR).exists()) new File(FileIO.DIR+MAP_EXPORT_DIR).mkdirs();
-			try{ImageIO.write(img, "png", new File(lastRelPath=(FileIO.DIR+MAP_EXPORT_DIR+name+".png")));}
+			lastImgFile = new File(FileIO.DIR+MAP_EXPORT_DIR+name+".png");
+			try{ImageIO.write(img, "png", lastImgFile);}
 			catch(IOException e){e.printStackTrace();}
 
 			if(combine || allMaps.size() == unnestedMaps.size()) return 1;
@@ -275,8 +276,7 @@ public final class CommandExportMapImg{
 
 		//16755200
 		if(!new File(FileIO.DIR+MAP_EXPORT_DIR).exists()) new File(FileIO.DIR+MAP_EXPORT_DIR).mkdirs();
-		final String relFilePath = FileIO.DIR+MAP_EXPORT_DIR+imgName+".png";
-		final File imgFile = new File(relFilePath);
+		final File imgFile = new File(FileIO.DIR+MAP_EXPORT_DIR+imgName+".png");
 		if(imgFile.exists()) ++overwritten;
 		try{ImageIO.write(img, "png", imgFile);}
 		catch(IOException e){e.printStackTrace();}
@@ -285,11 +285,7 @@ public final class CommandExportMapImg{
 			catch(IOException e){Main.LOGGER.error("ExportMapImg: Failed to write the tile list for "+imgName, e);}
 		}
 
-		final Component text = Component.literal("Saved mapwall to ").withColor(16755200).append(
-				Component.literal(relFilePath).withColor(43520).withStyle(ChatFormatting.UNDERLINE)
-				.withStyle(style -> style.withClickEvent(openFile(imgFile.getAbsolutePath())))
-		);
-		source.sendFeedback(text);
+		source.sendFeedback(Component.literal("Saved mapwall to ").withColor(16755200).append(fileLink(imgFile)));
 	}
 
 	private final String toString(final Pair<Integer, Integer> shape){return "shape_"+shape.a+"x"+shape.b+"_";}
@@ -395,19 +391,9 @@ public final class CommandExportMapImg{
 		final int numSaved = genImgForMapsInInv(ctx.getSource(),
 				ctx.getSource().getPlayer().getInventory().getNonEquipmentItems(),
 				/*name=*/StringUtils.translate("container.inventory"), /*width=*/9, /*combine=*/false);
-		if(numSaved == 1){
-			final String absolutePath = new File(lastRelPath).getAbsolutePath();
-			ctx.getSource().sendFeedback(Component.literal("Saved map shulk img to ").withColor(16755200).append(
-					Component.literal(lastRelPath).withColor(43520).withStyle(ChatFormatting.UNDERLINE)
-					.withStyle(style -> style.withClickEvent(openFile(absolutePath)))
-			));
-		}
-		if(numSaved > 1){
-			ctx.getSource().sendFeedback(Component.literal("Saved "+numSaved+" map shulk imgs to ").withColor(16755200).append(
-					Component.literal(FileIO.DIR+MAP_EXPORT_DIR).withColor(43520).withStyle(ChatFormatting.UNDERLINE)
-					.withStyle(style -> style.withClickEvent(openFile(new File(FileIO.DIR+MAP_EXPORT_DIR).getAbsolutePath())))
-			));
-		}
+		if(numSaved == 1) ctx.getSource().sendFeedback(Component.literal("Saved map shulk img to ").withColor(16755200).append(fileLink(lastImgFile)));
+		else if(numSaved > 1) ctx.getSource().sendFeedback(Component.literal("Saved "+numSaved+" map shulk imgs to ").withColor(16755200)
+				.append(fileLink(new File(FileIO.DIR+MAP_EXPORT_DIR))));
 		return numSaved == 0 ? 1 : 0;
 	}
 

@@ -1,7 +1,7 @@
 package net.evmodder.evmod.commands;
 
-import static net.evmodder.evmod.compat.MinecraftCompat.openFile;
 import static net.evmodder.evmod.compat.MinecraftCompat.bundleItems;
+import static net.evmodder.evmod.compat.MinecraftCompat.fileLink;
 
 import java.io.File;
 import java.io.IOException;
@@ -26,7 +26,6 @@ import net.evmodder.evmod.apis.MapRelationUtils.RelatedMapsData;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -140,10 +139,6 @@ public final class CommandExportMapNames{
 			if(error) source.sendError(message);
 			else source.sendFeedback(message);
 		});
-	}
-	private static final Component fileLink(final File file){
-		return Component.literal(file.getName()).withColor(43520).withStyle(ChatFormatting.UNDERLINE)
-				.withStyle(style -> style.withClickEvent(openFile(file.getAbsolutePath())));
 	}
 
 	private static final HashMap<String, String> getStrippedNames(final List<String> names){

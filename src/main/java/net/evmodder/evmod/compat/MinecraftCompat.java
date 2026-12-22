@@ -1,8 +1,10 @@
 package net.evmodder.evmod.compat;
 
+import java.io.File;
 import java.util.stream.Stream;
 import com.google.common.collect.Streams;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.gui.screens.Screen;
@@ -205,5 +207,10 @@ public final class MinecraftCompat{
 		//?} else {
 		/*return new ClickEvent(ClickEvent.Action.OPEN_FILE, path);*/
 		//?}
+	}
+
+	public static Component fileLink(File file){
+		return Component.literal(file.getName()).withColor(43520).withStyle(ChatFormatting.UNDERLINE)
+				.withStyle(style -> style.withClickEvent(openFile(file.getAbsolutePath())));
 	}
 }
