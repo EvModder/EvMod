@@ -210,10 +210,6 @@
 	"evmod.config.generic.name.inventoryRestockAutoForOrganization": "inventoryRestockAutoForOrganization",
 	"evmod.config.generic.comment.inventoryRestockAutoForOrganization": "Diseños a reponer al abrir un contenedor.",
 
-	"evmod.config.generic.name.broadcastAccount": "broadcastAccount",
-	"evmod.config.generic.name.broadcastTimestamp": "broadcastTimestamp",
-	"evmod.config.generic.name.broadcastMsgs": "broadcastMsgs",
-
 	"evmod.config.generic.name.fix2b2tGhostItems": "fix2b2tGhostItems*",
 	"evmod.config.generic.comment.fix2b2tGhostItems": "Disables drag-clicking for certain items (bundles, maps, and banners);\ncredit to EnderKill98 for telling me how to fix this",
 

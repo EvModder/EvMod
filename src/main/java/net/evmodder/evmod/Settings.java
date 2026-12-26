@@ -16,7 +16,7 @@ public final class Settings{
 	final boolean database, epearlOwners;
 	final boolean placementHelperIframeAutoPlace, placementHelperMapArt, placementHelperMapArtAutoPlace, placementHelperMapArtAutoRemove;
 	final boolean serverJoinListener, serverQuitListener, gameMessageListener, gameMessageFilter, blockClickListener;
-	final boolean onTickInventory, onTickContainer, onTickIframes, muteMusicOnMenuScreen, containerOpenCloseListener, playerMoveListener, broadcaster;
+	final boolean onTickInventory, onTickContainer, onTickIframes, muteMusicOnMenuScreen, containerOpenCloseListener, playerMoveListener;
 	final boolean tooltipMapHighlights, tooltipMapMetadata, tooltipRepairCost;
 	final boolean cmdExportMapNames, cmdMapArtGroup, cmdTimeOnline;
 
@@ -57,7 +57,6 @@ public final class Settings{
 
 		database = enabled(Setting.DATABASE_REMOTE);
 		epearlOwners = enabled(Setting.DATABASE_EPEARL_OWNERS);
-		broadcaster = enabled(Setting.BROADCASTER);
 		placementHelperIframeAutoPlace = enabled(Setting.IFRAME_AUTO_PLACE);
 		placementHelperMapArt = any(Setting.MAP_PLACE_HAND_RESTOCK, Setting.MAP_AUTO_PLACE, Setting.MAP_AUTO_REMOVE);
 		placementHelperMapArtAutoPlace = enabled(Setting.MAP_AUTO_PLACE);

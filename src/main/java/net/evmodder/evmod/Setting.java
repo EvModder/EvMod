@@ -46,7 +46,6 @@ public enum Setting{
 	FIREWORK_BOOST("elytra.prevent_firework_waste", false, null),
 	TRAVEL("elytra.travel_helpers", false, null),
 
-	BROADCASTER("chat.broadcaster", false, "broadcaster"),
 	CHAT_ACTIONS("chat.shortcuts", false, null),
 
 	WHISPER_SOUND("notify.chat.whisper", false, null),

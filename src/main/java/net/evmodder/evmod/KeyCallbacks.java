@@ -2,7 +2,6 @@ package net.evmodder.evmod;
 
 import static net.evmodder.evmod.compat.MinecraftCompat.screen;
 
-import net.evmodder.evmod.apis.ChatBroadcaster;
 import net.evmodder.evmod.apis.EpearlExternalAdapter;
 import net.evmodder.evmod.apis.EpearlLookup;
 import net.evmodder.evmod.apis.RemoteServerSender;
@@ -100,11 +99,6 @@ final class KeyCallbacks{
 		if(epearlLookup != null) Configs.Database.EPEARL_OWNERS_BY_UUID.setValueChangeCallback(newValue -> {if(newValue.getBooleanValue()) epearlLookup.loadEpearlCacheUUID();});
 		if(epearlLookup != null) Configs.Database.EPEARL_OWNERS_BY_XZ.setValueChangeCallback(newValue -> {if(newValue.getBooleanValue()) epearlLookup.loadEpearlCacheXZ();});
 
-		if(settings.broadcaster){
-			valueChangeCallback(Configs.Generic.TEMP_BROADCAST_ACCOUNT, ChatBroadcaster::refreshBroadcast);
-			valueChangeCallback(Configs.Generic.TEMP_BROADCAST_TIMESTAMP, ChatBroadcaster::refreshBroadcast);
-			valueChangeCallback(Configs.Generic.TEMP_BROADCAST_MSGS, ChatBroadcaster::refreshBroadcast);
-		}
 		if(kbHbScroll != null) valueChangeCallback(Configs.Hotkeys.SCROLL_ORDER, kbHbScroll::refreshColorLists);
 
 		if(kbInvRestock != null){

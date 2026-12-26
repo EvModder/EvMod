@@ -19,7 +19,6 @@ import fi.dy.masa.malilib.config.ConfigManager;
 import fi.dy.masa.malilib.registry.Registry;
 import fi.dy.masa.malilib.util.data.ModInfo;
 import net.evmodder.EvLib.util.FileIO;
-import net.evmodder.evmod.apis.ChatBroadcaster;
 import net.evmodder.evmod.apis.EpearlLookupFabric;
 import net.evmodder.evmod.apis.MiscUtils;
 import net.evmodder.evmod.apis.RemoteServerSender;
@@ -155,7 +154,6 @@ public class Main{
 		final KeybindInventoryRestock kbInvRestock = settings.enabled(Setting.INVENTORY_TOOLS) ? new KeybindInventoryRestock(kbInvOrgs) : null;
 		kbCraftRestock = settings.enabled(Setting.CRAFTING) ? new KeybindCraftingRestock() : null;
 
-		if(settings.broadcaster) ChatBroadcaster.refreshBroadcast();
 		if(settings.tooltipRepairCost) Tooltip.register(new TooltipRepairCost());
 		if(settings.playerMoveListener) TickListener.register(syncPlayerPos = new SyncPlayerPos());
 		else syncPlayerPos = null;

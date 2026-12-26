@@ -170,10 +170,6 @@ public final class Configs implements IConfigHandler{
 		public static final ConfigStringList INV_RESTOCK_AUTO_FOR_INV_ORGS = new ConfigStringList("inventoryRestockAutoForOrganization",
 				ImmutableList.of("2")).apply(GENERIC_KEY);
 
-		public static final ConfigString TEMP_BROADCAST_ACCOUNT = new ConfigString("broadcastAccount", "AccountNameHere").apply(GENERIC_KEY);
-		public static final ConfigString TEMP_BROADCAST_TIMESTAMP = new ConfigString("broadcastTimestamp", "1738990800").apply(GENERIC_KEY);
-		public static final ConfigStringList TEMP_BROADCAST_MSGS = new ConfigStringList("broadcastMsgs", ImmutableList.of()).apply(GENERIC_KEY);
-
 		public static final ConfigBoolean DISABLE_DRAG_CLICK_ON_MAPS_AND_BUNDLES = new ConfigBoolean("fix2b2tGhostItems", true).apply(GENERIC_KEY);
 
 		private static List<IConfigBase> configs;
@@ -231,7 +227,6 @@ public final class Configs implements IConfigHandler{
 					INV_ORGANIZE_1, INV_ORGANIZE_2, INV_ORGANIZE_3,
 					INV_RESTOCK_AUTO, INV_RESTOCK_AUTO_FOR_INV_ORGS));
 			else INV_RESTOCK_AUTO.setBooleanValue(false);
-			if(settings.broadcaster) configs.addAll(List.of(TEMP_BROADCAST_ACCOUNT, TEMP_BROADCAST_TIMESTAMP, TEMP_BROADCAST_MSGS));
 			if(settings.enabled(Setting.SHOW_NICHE_CONFIG_SETTINGS) && settings.enabled(Setting.GHOST_ITEM_FIX)) configs.add(DISABLE_DRAG_CLICK_ON_MAPS_AND_BUNDLES);
 			return configs;
 		}
