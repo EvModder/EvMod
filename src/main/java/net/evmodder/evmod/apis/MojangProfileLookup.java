@@ -64,8 +64,10 @@ public class MojangProfileLookup{
 					uuidLookup.put(name.toLowerCase(Locale.ROOT), key);
 					return name;
 				}
-				// Other HTTP errors (such as 404) are specific to this UUID and unlikely to change soon.
-				retryAt = status == 408 || status == 429 || status >= 500 ? retrySlot(/*failed=*/true) : System.currentTimeMillis()+PROFILE_REFRESH_MILLIS;
+				retryAt = switch(status){
+					case 408, 429, 500, 502, 503, 504 -> retrySlot(/*failed=*/true);
+					default -> System.currentTimeMillis()+PROFILE_REFRESH_MILLIS;
+				};
 				Main.LOGGER.warn("Mojang name lookup failed for {} (HTTP {})", key, status);
 			}
 			catch(IOException | RuntimeException e){
