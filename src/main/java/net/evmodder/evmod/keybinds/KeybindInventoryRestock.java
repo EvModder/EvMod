@@ -71,7 +71,7 @@ public final class KeybindInventoryRestock{
 		OptionInventoryRestockLeave leave = (OptionInventoryRestockLeave)Configs.Generic.INV_RESTOCK_LEAVE.getOptionListValue();
 //		Main.LOGGER.info("InvRestock: restock limits: "+limits.name());
 		final boolean LEAVE_ONE = leave == OptionInventoryRestockLeave.ONE_ITEM || leave == OptionInventoryRestockLeave.ONE_STACK;
-		HashSet<String> itemNamesInLayout;
+		HashSet<Identifier> itemNamesInLayout;
 		if(limits == OptionInventoryRestockIf.RESUPPLY){
 			if(organizationLayouts == null){
 				Main.LOGGER.warn("InvRestock: Restriction to only take resupply items, but no items are defined! (InvOrganizeLayout is empty)");
@@ -86,7 +86,7 @@ public final class KeybindInventoryRestock{
 		for(int i=slots.length-37; i>=0; --i){
 			if(slots[i].isEmpty()) continue;
 			if(limits == OptionInventoryRestockIf.RESUPPLY){
-				final String itemName = BuiltInRegistries.ITEM.getKey(slots[i].getItem()).getPath();
+				final Identifier itemName = BuiltInRegistries.ITEM.getKey(slots[i].getItem());
 				if(!itemNamesInLayout.contains(itemName)){
 //					Main.LOGGER.info("InvRestock: not a valid source (LEAVE_UNLESS_ALL_RESUPPLY: container has unlisted item type '"+itemName+"')");
 					return;

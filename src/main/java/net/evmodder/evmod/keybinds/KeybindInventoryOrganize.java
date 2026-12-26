@@ -3,6 +3,7 @@ package net.evmodder.evmod.keybinds;
 import static net.evmodder.evmod.compat.MinecraftCompat.screen;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,7 +32,7 @@ public final class KeybindInventoryOrganize{
 	// TODO: move to config?
 	final boolean CLEAN_UNUSED_HOTBAR_SLOTS = true, RESTOCK_ONLY_1_SLOT_PER_TYPE = true, DONT_RESTOCK_IF_ALREADY_IN_INV = true;
 
-	record SlotAndItemName(int slot, String name){
+	record SlotAndItemName(int slot, Identifier name){
 		@Override public boolean equals(Object o){
 			return o != null && o instanceof SlotAndItemName s && slot == s.slot && /*id==null?s.id==null:*/name.equals(s.name);
 		}
@@ -41,10 +42,10 @@ public final class KeybindInventoryOrganize{
 	}
 	List<SlotAndItemName> layoutMap;
 
-	private String getName(ItemStack stack){
-		return stack == null || stack.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+	private Identifier getName(ItemStack stack){
+		return stack == null || stack.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(stack.getItem());
 	}
-	private int findSlotWithItem(ItemStack[] slots, String itemName, boolean[] skipSlots){
+	private int findSlotWithItem(ItemStack[] slots, Identifier itemName, boolean[] skipSlots){
 //		for(int slot=1; slot<=45; ++slot){
 		for(int slot=slots.length-1; slot>=0; --slot){
 			if(!skipSlots[slot] && itemName.equals(getName(slots[slot]))) return slot;
@@ -290,7 +291,7 @@ public final class KeybindInventoryOrganize{
 			}
 			else countainerCounts = null;
 			if(limits == OptionInventoryRestockIf.RESUPPLY){
-				HashSet<String> itemNamesInInv = new HashSet<>();
+				HashSet<Identifier> itemNamesInInv = new HashSet<>();
 				layoutMap.stream().map(SlotAndItemName::name).forEach(itemNamesInInv::add);
 				CAN_RESTOCK_FROM_CONTAINER &= IntStream.range(0, MAIN_INV_START).allMatch(i -> itemNamesInInv.contains(getName(simSlots[i])));
 			}
@@ -463,24 +464,29 @@ public final class KeybindInventoryOrganize{
 		return true;
 	}
 
+	private static SlotAndItemName parseRule(String rule){
+		final String value = rule.replaceAll("\\s", "");
+		final int colon = value.indexOf(':');
+		if(colon < 0 || value.startsWith("#")) return null;  // Preserve legacy note rows.
+		final int slot;
+		try{slot = Integer.parseInt(value.substring(0, colon));}
+		catch(NumberFormatException e){throw new IllegalArgumentException("Invalid slot: "+value);}
+		if(slot != -106 && (slot < 1 || slot > 45)) throw new IllegalArgumentException("Slot must be between 1 and 45 (or -106: offhand)");
+		final Identifier id = Identifier.tryParse(value.substring(colon+1));
+		if(id == null || !BuiltInRegistries.ITEM.containsKey(id)) throw new IllegalArgumentException("Unknown item: "+value.substring(colon+1));
+		return new SlotAndItemName(slot, id);
+	}
+
 	public void refreshLayout(List<String> strings){
-		layoutMap =
-//		Arrays.stream(layout.substring(1, layout.length()-1).split(","))
-		strings.stream()
-		.map(s -> s.replaceAll("\\s", ""))
-		.filter(s -> !s.startsWith("#") && s.indexOf(':') != -1)
-		.map(s -> {
-			final int sep = s.indexOf(':');
-			int slot = Integer.parseInt(s.substring(0, sep));
-			Identifier id = Identifier.parse(s.substring(sep+1));
-			if(!BuiltInRegistries.ITEM.containsKey(id)){
-				Main.LOGGER.error("InvOrganize: Unknown item: "+s.substring(sep+1));
-				return null;
+		final List<SlotAndItemName> parsed = new ArrayList<>();
+		for(String rule : strings){
+			try{
+				final SlotAndItemName entry = parseRule(rule);
+				if(entry != null) parsed.add(entry);
 			}
-			return new SlotAndItemName(slot, id.getPath());
-		})
-		.filter(p -> p != null)
-		.toList();
+			catch(IllegalArgumentException e){Main.LOGGER.warn("InvOrganize: Skipping rule: {}", e.getMessage());}
+		}
+		layoutMap = List.copyOf(parsed);
 	}
 
 	public KeybindInventoryOrganize(List<String> strings){
