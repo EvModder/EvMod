@@ -1,14 +1,10 @@
 /**
  * Map image encoding + batch helpers.
- * Exports: `revokeMapImageUrls`, `buildMapImages`, `MapImage`.
+ * Exports: `buildMapImages`, `MapImage`.
  */
 import { deflate } from "pako";
 import { MAP_RGBA_PALETTE } from "@/lib/mapColors";
 import type { MapData } from "@/lib/map";
-
-export const revokeMapImageUrls = (images: MapImage[]) => {
-  for (const { url } of images) URL.revokeObjectURL(url);
-};
 
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 const CHUNK_IHDR = new Uint8Array([73, 72, 68, 82]);
@@ -105,6 +101,7 @@ export interface MapImage {
 
 interface BuildMapImagesParams<TMeta = unknown> {
   files: File[];
+  signal: AbortSignal;
   parseMaps: (file: File, ctx: { fileIndex: number; fileCount: number }) => Promise<ParsedMap[] | ParsedMapsWithMeta<TMeta>>;
   buildStem: (file: File, map: ParsedMap) => string;
   onFileParsed?: (ctx: { file: File; maps: ParsedMap[]; meta: TMeta | undefined; fileIndex: number; fileCount: number }) => void | Promise<void>;
@@ -121,18 +118,24 @@ const uniquePngName = (stem: string, used: Map<string, number>) => {
   return stem + suffix + ".png";
 };
 
-export async function buildMapImages<TMeta = unknown>({ files, parseMaps, buildStem, onFileParsed }: BuildMapImagesParams<TMeta>): Promise<{ images: MapImage[]; errors: string[] }> {
+export async function buildMapImages<TMeta = unknown>({ files, signal, parseMaps, buildStem, onFileParsed }: BuildMapImagesParams<TMeta>) {
   const errors: string[] = [];
   const images: MapImage[] = [];
+  // A batch owns its URLs even before React has rendered any previews.
+  signal.addEventListener("abort", () => {
+    for (const { url } of images) URL.revokeObjectURL(url);
+  }, { once: true });
   const usedNames = new Map<string, number>();
   let lastYieldAt = performance.now();
 
   for (const [fileIndex, file] of files.entries()) {
     try {
       const parsed = await parseMaps(file, { fileIndex, fileCount: files.length });
+      if (signal.aborted) return;
       const maps = Array.isArray(parsed) ? parsed : parsed.maps;
       const meta = Array.isArray(parsed) ? undefined : parsed.meta;
       await onFileParsed?.({ file, maps, meta, fileIndex, fileCount: files.length });
+      if (signal.aborted) return;
       if (!maps.length) {
         errors.push(`${file.name}: No map data found`);
         continue;
@@ -147,10 +150,12 @@ export async function buildMapImages<TMeta = unknown>({ files, parseMaps, buildS
         // Yield only when we've spent enough main-thread time to keep UI responsive on large batches.
         if ((index & 31) === 31 && performance.now() - lastYieldAt > 24) {
           await new Promise<void>(resolve => setTimeout(resolve, 0));
+          if (signal.aborted) return;
           lastYieldAt = performance.now();
         }
       }
     } catch (err) {
+      if (signal.aborted) return;
       errors.push(`${file.name}: ${err instanceof Error ? err.message : "Unknown error"}`);
     }
   }

@@ -1,25 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import type { DatFilenameFormat } from "@/components/Layout";
 import DropZone from "@/components/DropZone";
 import { parseMapDataFromImageData } from "@/lib/mapColors";
 import { encodeMapDataToDat } from "@/lib/mapDat";
-import { downloadUrl, loadImageFromFile, zipAndDownload } from "@/lib/browser";
+import { downloadBlob, loadImageFromFile, zipAndDownload } from "@/lib/browser";
 
 interface GeneratedDat {
   index: number;
   blob: Blob;
-  url: string;
 }
 
 interface FileMessage {
   file?: string;
   message: string;
 }
-
-const revokeUrls = (items: GeneratedDat[]) => {
-  for (const { url } of items) URL.revokeObjectURL(url);
-};
 
 export default function PngToDat() {
   const [filesOut, setFilesOut] = useState<GeneratedDat[]>([]);
@@ -28,12 +23,13 @@ export default function PngToDat() {
   const [loading, setLoading] = useState(false);
   const [startIndex, setStartIndex] = useState("0");
   const { legacyNames, setLegacyNames } = useOutletContext<DatFilenameFormat>();
-  const namedFiles = useMemo(() => filesOut.map(({ index, ...file }) => ({
-    ...file,
+  const namedFiles = useMemo(() => filesOut.map(({ index, blob }) => ({
+    blob,
     name: `${legacyNames ? "map_" : ""}${index}.dat`,
   })), [filesOut, legacyNames]);
 
-  const handleFiles = useCallback(async (files: File[]) => {
+  const handleFiles = useCallback(async (files: File[], signal: AbortSignal) => {
+    setFilesOut([]);
     setErrors([]);
     setWarnings([]);
     setLoading(true);
@@ -41,7 +37,6 @@ export default function PngToDat() {
     const parsedStart = Number(startIndex);
     if (!Number.isSafeInteger(parsedStart) || parsedStart < 0) {
       setLoading(false);
-      setFilesOut([]);
       setErrors([{ message: "Starting index must be a non-negative safe integer." }]);
       return;
     }
@@ -53,7 +48,8 @@ export default function PngToDat() {
 
     for (const file of files) {
       try {
-        const img = await loadImageFromFile(file);
+        const img = await loadImageFromFile(file, signal);
+        if (signal.aborted) return;
         if (img.width % 128 || img.height % 128) {
           nextErrors.push({ file: file.name, message: `Image dimensions must be multiples of 128 (got ${img.width}×${img.height})` });
           continue;
@@ -82,8 +78,7 @@ export default function PngToDat() {
               ++approxTilesForFile;
               for (const key of approximatedColorKeys) approxColorKeysForFile.add(key);
             }
-            const blob = encodeMapDataToDat(mapData);
-            next.push({ index: mapIndex, blob, url: URL.createObjectURL(blob) });
+            next.push({ index: mapIndex, blob: encodeMapDataToDat(mapData) });
             ++mapIndex;
           }
         }
@@ -102,6 +97,7 @@ export default function PngToDat() {
           });
         }
       } catch (err) {
+        if (signal.aborted) return;
         nextErrors.push({ file: file.name, message: err instanceof Error ? err.message : "Unknown error" });
       }
     }
@@ -111,8 +107,6 @@ export default function PngToDat() {
     setErrors(nextErrors);
     setLoading(false);
   }, [startIndex]);
-
-  useEffect(() => () => revokeUrls(filesOut), [filesOut]);
 
   return (
     <div>
@@ -191,7 +185,7 @@ export default function PngToDat() {
             {namedFiles.map(f => (
               <button
                 key={f.name}
-                onClick={() => downloadUrl(f.url, f.name)}
+                onClick={() => downloadBlob(f.blob, f.name)}
                 className="truncate rounded border border-border px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:border-accent hover:text-accent"
                 title={`Download ${f.name}`}
               >

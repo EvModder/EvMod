@@ -1,26 +1,34 @@
-import { useState, useCallback } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 interface DropZoneProps {
   label: string;
   subtitle?: string;
   accept?: string;
   multiple?: boolean;
-  onFiles: (files: File[]) => void;
+  onFiles: (files: File[], signal: AbortSignal) => void;
 }
 
 export default function DropZone({ label, subtitle, accept, multiple, onFiles }: DropZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  const batch = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => batch.current?.abort(), []);
+
+  const startBatch = (files: FileList | null) => {
+    if (!files?.length) return;
+    batch.current?.abort();
+    batch.current = new AbortController();
+    onFiles(Array.from(files), batch.current.signal);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    const files = Array.from(e.dataTransfer.files);
-    if (files.length) onFiles(files);
-  }, [onFiles]);
+    startBatch(e.dataTransfer.files);
+  };
 
   const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    if (files.length) onFiles(files);
+    startBatch(e.target.files);
     e.target.value = "";
   };
 

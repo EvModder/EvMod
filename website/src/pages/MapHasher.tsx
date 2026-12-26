@@ -4,7 +4,7 @@ import FileErrorList from "@/components/FileErrorList";
 import { UUID_RE, parseUUIDs, uuidsToBytes, parseImageUUIDs, mapColorsToUuid } from "@/lib/uuid";
 import { parseMapDataFromDat } from "@/lib/mapDat";
 import { extractMapsFromCache } from "@/lib/javaDeserialize";
-import { downloadBlob, loadImageFromFile, nextFrame } from "@/lib/browser";
+import { downloadBlob, loadImageFromFile, nextFrame, readFile } from "@/lib/browser";
 
 function getFileExtension(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -13,21 +13,21 @@ function getFileExtension(name: string): string {
 
 const dedupeUuids = (list: string[]) => [...new Set(list)];
 
-async function processFile(file: File): Promise<string[]> {
+async function processFile(file: File, signal: AbortSignal): Promise<string[]> {
   const ext = getFileExtension(file.name);
   switch (ext) {
-    case "png": return parseImageUUIDs(await loadImageFromFile(file));
+    case "png": return parseImageUUIDs(await loadImageFromFile(file, signal));
     case "dat": {
-      const map = parseMapDataFromDat(await file.arrayBuffer());
+      const map = parseMapDataFromDat(await readFile(file, signal));
       return [mapColorsToUuid(map.colors, map.locked)];
     }
     case "cache": {
-      const maps = extractMapsFromCache(await file.arrayBuffer());
+      const maps = extractMapsFromCache(await readFile(file, signal));
       if (!maps.length) throw new Error("No map data found in cache file");
       return maps.map(m => mapColorsToUuid(m.colors, m.locked));
     }
     case "group": {
-      const buffer = await file.arrayBuffer();
+      const buffer = await readFile(file, signal);
       if (!buffer.byteLength) throw new Error("File is empty");
       if (buffer.byteLength % 16) throw new Error(`File length (${buffer.byteLength} bytes) is not divisible by 16 (UUID length)`);
       return parseUUIDs(buffer);
@@ -45,7 +45,9 @@ export default function MapHasher() {
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState("");
 
-  const handleFiles = useCallback(async (files: File[]) => {
+  const handleFiles = useCallback(async (files: File[], signal: AbortSignal) => {
+    setUuids([]);
+    setCopied(false);
     setErrors([]);
     setIsEditing(false);
     setLoading(true);
@@ -57,10 +59,11 @@ export default function MapHasher() {
       setStatusText(`[${i + 1}/${files.length}] ${file.name}`);
       await nextFrame();
       try {
-        for (const uuid of await processFile(file)) allUuids.add(uuid);
+        for (const uuid of await processFile(file, signal)) allUuids.add(uuid);
       } catch (err) {
         allErrors.push(`${file.name}: ${err instanceof Error ? err.message : "Unknown error"}`);
       }
+      if (signal.aborted) return;
     }
     setLoading(false);
     setStatusText(null);

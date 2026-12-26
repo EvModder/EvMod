@@ -16,7 +16,6 @@ interface CachedProfile {
 
 let persistedCache: Record<string, CachedProfile> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
-const inflightByUuid = new Map<DashedUuid, Promise<string | null>>();
 
 const readProfileName = (json: { username?: unknown; name?: unknown }) =>
   typeof json.username === "string" && json.username
@@ -92,21 +91,17 @@ export const containerTypeFromUuid = (uuid: DashedUuid): "inv" | "ec" => {
   return (nibble & 1) === 0 ? "inv" : "ec";
 };
 
-const fetchProfileNameByUuid = async (uuid: DashedUuid): Promise<string | null> => {
-  const cached = getCached(uuid);
-  if (cached !== undefined) return cached;
-
-  const inflight = inflightByUuid.get(uuid);
-  if (inflight) return inflight;
-
-  const promise = (async () => {
+export const lookupContainerPlayerNames = async (uuids: readonly DashedUuid[], signal: AbortSignal) => {
+  const fetchProfileNameByUuid = async (uuid: DashedUuid): Promise<string | null> => {
+    const cached = getCached(uuid);
+    if (cached !== undefined) return cached;
     try {
       // GH Pages is static-only; browser CORS for Mojang endpoints is unreliable.
       // Keep a single Ashcon lookup endpoint that is CORS-friendly for static sites.
       const resp = await fetch(`https://api.ashcon.app/mojang/v2/user/${uuid}`, {
         referrerPolicy: "no-referrer",
         credentials: "omit",
-        signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(LOOKUP_TIMEOUT_MS)]),
       });
       if (resp.ok && resp.status !== 204) {
         const json = await resp.json() as { username?: unknown; name?: unknown };
@@ -121,37 +116,26 @@ const fetchProfileNameByUuid = async (uuid: DashedUuid): Promise<string | null> 
       return null;
     } catch {
       return null;
-    } finally {
-      inflightByUuid.delete(uuid);
     }
-  })();
+  };
 
-  inflightByUuid.set(uuid, promise);
-  return promise;
-};
-
-const lookupContainerPlayerName = async (base: DashedUuid) => {
-  const toggled = toggleFirstBit(base);
-  const [direct, toggledName] = await Promise.all([
-    fetchProfileNameByUuid(base),
-    fetchProfileNameByUuid(toggled),
-  ]);
-  return direct ?? toggledName ?? null;
-};
-
-export const lookupContainerPlayerNames = async (uuids: readonly DashedUuid[], concurrency = 8) => {
-  const unique = [...new Set(uuids)];
+  // Inventory and ender chest keys share requests, but never reuse an aborted batch's promises.
+  const requests = new Map<DashedUuid, Promise<string | null>>();
+  const lookup = (uuid: DashedUuid) => {
+    const request = requests.get(uuid) ?? fetchProfileNameByUuid(uuid);
+    requests.set(uuid, request);
+    return request;
+  };
   const out = new Map<DashedUuid, string>();
-  let next = 0;
+  const pending = uuids.values();
   const worker = async () => {
-    for (;;) {
-      const i = next++;
-      if (i >= unique.length) return;
-      const uuid = unique[i];
-      const name = await lookupContainerPlayerName(uuid);
+    for (const uuid of pending) {
+      if (signal.aborted) return;
+      const [direct, toggled] = await Promise.all([lookup(uuid), lookup(toggleFirstBit(uuid))]);
+      const name = direct ?? toggled;
       if (name) out.set(uuid, name);
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, unique.length)) }, () => worker()));
+  await Promise.all(Array.from({ length: Math.min(8, uuids.length) }, worker));
   return out;
 };

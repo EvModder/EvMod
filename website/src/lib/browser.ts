@@ -1,6 +1,6 @@
 /**
  * Browser IO helpers.
- * Exports: `nextFrame`, `downloadUrl`, `downloadBlob`, `zipAndDownload`, `loadImageFromFile`.
+ * Exports: `nextFrame`, `downloadUrl`, `downloadBlob`, `zipAndDownload`, `readFile`, `loadImageFromFile`.
  */
 import JSZip from "jszip";
 
@@ -30,17 +30,27 @@ export const zipAndDownload = async (items: NamedBlob[], zipName: string) => {
   downloadBlob(await zip.generateAsync({ type: "blob" }), zipName);
 };
 
-export const loadImageFromFile = (file: File): Promise<HTMLImageElement> =>
-  new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(img);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Failed to load image"));
-    };
+export const readFile = async (file: File, signal: AbortSignal) => {
+  signal.throwIfAborted();
+  const buffer = await file.arrayBuffer();
+  signal.throwIfAborted();
+  return buffer;
+};
+
+export const loadImageFromFile = async (file: File, signal: AbortSignal) => {
+  signal.throwIfAborted();
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  const cancel = () => img.removeAttribute("src");
+  signal.addEventListener("abort", cancel);
+  try {
     img.src = url;
-  });
+    await img.decode();
+    return img;
+  } catch {
+    throw new Error("Failed to load image");
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    URL.revokeObjectURL(url);
+  }
+};

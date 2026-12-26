@@ -1,11 +1,11 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import DropZone from "@/components/DropZone";
 import FileErrorList from "@/components/FileErrorList";
 import MapImageGallery from "@/components/MapImageGallery";
-import { nextFrame } from "@/lib/browser";
+import { nextFrame, readFile } from "@/lib/browser";
 import { extractMapsFromCacheDetailed } from "@/lib/javaDeserialize";
 import { containerTypeFromUuid, lookupContainerPlayerNames } from "@/lib/mojang";
-import { buildMapImages, revokeMapImageUrls, type MapImage } from "@/lib/mapPng";
+import { buildMapImages, type MapImage } from "@/lib/mapPng";
 import type { DashedUuid } from "@/lib/uuid";
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -41,7 +41,7 @@ export default function CacheToPng() {
   const [statusText, setStatusText] = useState<string | null>(null);
   const [holderCount, setHolderCount] = useState(0);
 
-  const handleFiles = useCallback(async (files: File[]) => {
+  const handleFiles = useCallback(async (files: File[], signal: AbortSignal) => {
     setErrors([]);
     setImages([]);
     setStatusText(null);
@@ -50,10 +50,11 @@ export default function CacheToPng() {
     let holders = 0;
     const result = await buildMapImages({
       files,
+      signal,
       parseMaps: async (file, { fileIndex, fileCount }) => {
         setStatusText(`[${fileIndex + 1}/${fileCount}] ${file.name}: Reading file…`);
         await nextFrame();
-        const parsed = extractMapsFromCacheDetailed(await file.arrayBuffer());
+        const parsed = extractMapsFromCacheDetailed(await readFile(file, signal));
         if (parsed.kind === "id") {
           const maps = new Array(parsed.maps.length);
           for (const [i, [id, map]] of parsed.maps.entries()) maps[i] = { colors: map.colors, label: `map_${id}` };
@@ -78,7 +79,8 @@ export default function CacheToPng() {
         if (containerKeys.length) {
           setStatusText(`[${fileIndex + 1}/${fileCount}] ${file.name}: Checking ${containerKeys.length} holder UUID${containerKeys.length !== 1 ? "s" : ""}…`);
           await nextFrame();
-          playerNameByUuid = await lookupContainerPlayerNames(containerKeys);
+          playerNameByUuid = await lookupContainerPlayerNames(containerKeys, signal);
+          signal.throwIfAborted();
         }
         let totalMaps = 0;
         for (const [, states] of parsed.containers) totalMaps += states.length;
@@ -100,14 +102,13 @@ export default function CacheToPng() {
       },
       buildStem: (_, map) => map.label ?? "map",
     });
+    if (!result) return;
     setHolderCount(holders);
     setImages(result.images);
     setErrors(result.errors);
     setStatusText(null);
     setLoading(false);
   }, []);
-
-  useEffect(() => () => revokeMapImageUrls(images), [images]);
 
   return (
     <div>

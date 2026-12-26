@@ -1,29 +1,31 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import DropZone from "@/components/DropZone";
 import FileErrorList from "@/components/FileErrorList";
 import MapImageGallery from "@/components/MapImageGallery";
+import { readFile } from "@/lib/browser";
 import { parseMapDataFromDat } from "@/lib/mapDat";
-import { buildMapImages, revokeMapImageUrls, type MapImage } from "@/lib/mapPng";
+import { buildMapImages, type MapImage } from "@/lib/mapPng";
 
 export default function DatToPng() {
   const [images, setImages] = useState<MapImage[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const handleFiles = useCallback(async (files: File[]) => {
+  const handleFiles = useCallback(async (files: File[], signal: AbortSignal) => {
     setErrors([]);
+    setImages([]);
     setLoading(true);
     const result = await buildMapImages({
       files,
-      parseMaps: async file => [parseMapDataFromDat(await file.arrayBuffer())],
+      signal,
+      parseMaps: async file => [parseMapDataFromDat(await readFile(file, signal))],
       buildStem: file => file.name.replace(/\.dat$/i, ""),
     });
+    if (!result) return;
     setImages(result.images);
     setErrors(result.errors);
     setLoading(false);
   }, []);
-
-  useEffect(() => () => revokeMapImageUrls(images), [images]);
 
   return (
     <div>
