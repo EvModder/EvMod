@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.util.UndashedUuid;
 import net.evmodder.EvLib.util.LoadingCache;
 import net.evmodder.EvLib.util.WebHook;
 import net.evmodder.EvLib.util.WebHook.ReadResponse;
@@ -80,8 +82,11 @@ public class MojangProfileLookup{
 		}
 	};
 	public static final LoadingCache<String, UUID> uuidLookup = new LoadingCache<>(UUID_LOADING){
+		private static final long UUID_RETRY_MILLIS = 43_003;
+		private final ConcurrentHashMap<String, Long> retryAt = new ConcurrentHashMap<>();
 		@Override protected UUID loadSyncOrNull(String key){
-			//Main.LOGGER.info("fetch name called for uuid: "+key);
+			final Long retry = retryAt.get(key);
+			if(retry != null && System.currentTimeMillis() >= retry && retryAt.remove(key, retry) && getCached(key) == UUID_404) remove(key);
 			ClientPacketListener networkHandler = client.getConnection();
 			if(networkHandler != null){
 				for(PlayerInfo entry : networkHandler.getListedOnlinePlayers()){
@@ -95,21 +100,23 @@ public class MojangProfileLookup{
 				Main.LOGGER.error("MojangProfileLookup: UUID load() called for an invalid username!");
 				return UUID_404;
 			}
-			String data = WebHook.getReadURL("https://api.mojang.com/users/profiles/minecraft/"+key);
-			if(data == null) return UUID_404;
-			final int uuidStart = data.indexOf("\"id\":\"")+6;
-			final int uuidEnd = data.indexOf("\"", uuidStart+2);  // +2 instead of +1 because we assume name field is non-empty (has at least 1 char)
-			if(uuidStart == -1 || uuidEnd == -1) return UUID_404;  // No account found for this UUI
-			String uuidStr = data.substring(uuidStart, uuidEnd);
-			if(uuidStr.indexOf('-') == -1) uuidStr = uuidStr.replaceFirst(
-					"(\\p{XDigit}{8})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}+)", "$1-$2-$3-$4-$5");
-			final UUID uuid = UUID.fromString(uuidStr);
-			final int nameStart = data.indexOf("\"name\":\"")+8;
-			final int nameEnd = data.indexOf("\"", nameStart+2);  // +2 instead of +1 because we assume name field is non-empty (has at least 1 char)
-			if(nameStart == -1 || nameEnd == -1){Main.LOGGER.error("Unexpected API response (no 'name' field): "+data); return uuid;}
-			nameLookup.put(uuid, data.substring(nameStart, nameEnd));
-			refreshAt.put(uuid, System.currentTimeMillis()+PROFILE_REFRESH_MILLIS);
-			return uuid;
+			try{
+				final ReadResponse response = WebHook.getReadResponse("https://api.mojang.com/users/profiles/minecraft/"+key, 5_000);
+				if(response.statusCode() == 200){
+					final JsonObject profile = JsonParser.parseString(response.body()).getAsJsonObject();
+					final String name = profile.get("name").getAsString();
+					if(!name.equalsIgnoreCase(key)) throw new IllegalArgumentException("Unexpected profile name");
+					final UUID uuid = UndashedUuid.fromStringLenient(profile.get("id").getAsString());
+					nameLookup.put(uuid, name);
+					refreshAt.put(uuid, System.currentTimeMillis()+PROFILE_REFRESH_MILLIS);
+					return uuid;
+				}
+				if(response.statusCode() == 404 || response.statusCode() == 204) return UUID_404;
+				Main.LOGGER.warn("Mojang UUID lookup failed (HTTP {})", response.statusCode());
+			}
+			catch(IOException | RuntimeException e){Main.LOGGER.warn("Mojang UUID lookup failed", e);}
+			retryAt.put(key, System.currentTimeMillis()+UUID_RETRY_MILLIS);
+			return UUID_404;
 		}
 	};
 	static{
