@@ -313,14 +313,15 @@ class JavaDeserializer {
       for (let i = 0; i < size; ++i) entries.push([this.readContent(), this.readContent()]);
       obj._entries = entries;
       if (this.u8() !== 0x78) throw new Error("Expected endBlockData after HashMap entries");
-    } else if (n.includes("CollSer") || n.includes("ImmutableCollections")) {
+    } else if (n === "java.util.ArrayList" || n.includes("CollSer") || n.includes("ImmutableCollections")) {
       const bd = this.readBlockData();
       const bv = new DataView(bd.buffer, bd.byteOffset, bd.byteLength);
       const arrayLen = bv.getInt32(0);
+      if (arrayLen < 0 || (n === "java.util.ArrayList" && arrayLen !== obj.size)) throw new Error(`Invalid ${n} size`);
       const elements: any[] = [];
       for (let i = 0; i < arrayLen; ++i) elements.push(this.readContent());
       obj._elements = elements;
-      if (this.u8() !== 0x78) throw new Error("Expected endBlockData after CollSer entries");
+      if (this.u8() !== 0x78) throw new Error(`Expected endBlockData after ${n} entries`);
     } else {
       throw new Error(`Unsupported writeObject class: ${n}`);
     }
