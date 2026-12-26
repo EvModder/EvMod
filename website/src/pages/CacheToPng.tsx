@@ -23,7 +23,7 @@ const sanitizeStem = (raw: string) => {
     .replace(/^\.+/g, "")
     .replace(/[. ]+$/g, "")
     .trim();
-  const stem = (safe || "map").slice(0, 120);
+  const stem = (safe || "map").slice(0, 120).toWellFormed();
   return WINDOWS_RESERVED.test(stem) ? `${stem}_` : stem;
 };
 
@@ -95,7 +95,7 @@ export default function CacheToPng() {
         await nextFrame();
         holders += meta?.containerCount ?? 0;
       },
-      buildName: ({ map }) => `${map.label ?? "map"}.png`,
+      buildStem: (_, map) => map.label ?? "map",
     });
     setHolderCount(holders);
     setImages(result.images);

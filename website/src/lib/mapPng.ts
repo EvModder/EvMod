@@ -106,13 +106,25 @@ export interface MapImage {
 interface BuildMapImagesParams<TMeta = unknown> {
   files: File[];
   parseMaps: (file: File, ctx: { fileIndex: number; fileCount: number }) => Promise<ParsedMap[] | ParsedMapsWithMeta<TMeta>>;
-  buildName: (ctx: { file: File; map: ParsedMap; index: number; total: number }) => string;
+  buildStem: (file: File, map: ParsedMap) => string;
   onFileParsed?: (ctx: { file: File; maps: ParsedMap[]; meta: TMeta | undefined; fileIndex: number; fileCount: number }) => void | Promise<void>;
 }
 
-export async function buildMapImages<TMeta = unknown>({ files, parseMaps, buildName, onFileParsed }: BuildMapImagesParams<TMeta>): Promise<{ images: MapImage[]; errors: string[] }> {
+// Assign names once for both the gallery and ZIP, including on case-insensitive filesystems.
+const uniquePngName = (stem: string, used: Map<string, number>) => {
+  const key = stem.normalize("NFKC").toUpperCase();
+  let n = used.get(key) ?? 1;
+  if (n > 1) while (used.has(`${key} (${n})`)) ++n;
+  const suffix = n === 1 ? "" : ` (${n})`;
+  used.set(key, n + 1);
+  if (suffix) used.set(key + suffix, 2);
+  return stem + suffix + ".png";
+};
+
+export async function buildMapImages<TMeta = unknown>({ files, parseMaps, buildStem, onFileParsed }: BuildMapImagesParams<TMeta>): Promise<{ images: MapImage[]; errors: string[] }> {
   const errors: string[] = [];
   const images: MapImage[] = [];
+  const usedNames = new Map<string, number>();
   let lastYieldAt = performance.now();
 
   for (const [fileIndex, file] of files.entries()) {
@@ -128,7 +140,7 @@ export async function buildMapImages<TMeta = unknown>({ files, parseMaps, buildN
       for (const [index, map] of maps.entries()) {
         const blob = encodeMapDataToPng(map);
         images.push({
-          name: buildName({ file, map, index, total: maps.length }),
+          name: uniquePngName(buildStem(file, map), usedNames),
           blob,
           url: URL.createObjectURL(blob),
         });

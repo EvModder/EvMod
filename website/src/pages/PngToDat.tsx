@@ -39,10 +39,10 @@ export default function PngToDat() {
     setLoading(true);
 
     const parsedStart = Number(startIndex);
-    if (!Number.isInteger(parsedStart) || parsedStart < 0) {
+    if (!Number.isSafeInteger(parsedStart) || parsedStart < 0) {
       setLoading(false);
       setFilesOut([]);
-      setErrors([{ message: "Starting index must be a non-negative integer." }]);
+      setErrors([{ message: "Starting index must be a non-negative safe integer." }]);
       return;
     }
 
@@ -59,6 +59,10 @@ export default function PngToDat() {
           continue;
         }
 
+        const tilesForFile = img.width * img.height / 16384;
+        if (tilesForFile - 1 > Number.MAX_SAFE_INTEGER - mapIndex)
+          throw new Error("Map indices exceed the safe integer range.");
+
         const canvas = document.createElement("canvas");
         canvas.width = img.width;
         canvas.height = img.height;
@@ -69,10 +73,8 @@ export default function PngToDat() {
         let approxPixelsForFile = 0;
         const approxColorKeysForFile = new Set<number>();
         let approxTilesForFile = 0;
-        let tilesForFile = 0;
         for (let y = 0; y < img.height; y += 128) {
           for (let x = 0; x < img.width; x += 128) {
-            ++tilesForFile;
             const tile = ctx.getImageData(x, y, 128, 128);
             const { mapData, approximatedPixels, approximatedColorKeys } = parseMapDataFromImageData(tile.data);
             if (approximatedPixels > 0) {

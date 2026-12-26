@@ -16,7 +16,7 @@ export default function NbtToPng() {
     const result = await buildMapImages({
       files,
       parseMaps: async file => [parseMapDataFromNbt(await file.arrayBuffer())],
-      buildName: ({ file }) => file.name.replace(/\.(nbt|litematic|schem)$/i, "") + ".png",
+      buildStem: file => file.name.replace(/\.(nbt|litematic|schem)$/i, ""),
     });
     setImages(result.images);
     setErrors(result.errors);

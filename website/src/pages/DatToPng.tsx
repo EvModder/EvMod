@@ -16,7 +16,7 @@ export default function DatToPng() {
     const result = await buildMapImages({
       files,
       parseMaps: async file => [parseMapDataFromDat(await file.arrayBuffer())],
-      buildName: ({ file }) => file.name.replace(/\.dat$/i, "") + ".png",
+      buildStem: file => file.name.replace(/\.dat$/i, ""),
     });
     setImages(result.images);
     setErrors(result.errors);
