@@ -6,13 +6,6 @@ import { parseMapDataFromDat } from "@/lib/mapDat";
 import { extractMapsFromCache } from "@/lib/javaDeserialize";
 import { downloadBlob, loadImageFromFile, nextFrame } from "@/lib/browser";
 
-interface ProcessResult {
-  uuids: string[];
-  error?: string;
-}
-
-type FileHandler = (file: File) => Promise<ProcessResult>;
-
 function getFileExtension(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
@@ -20,45 +13,27 @@ function getFileExtension(name: string): string {
 
 const dedupeUuids = (list: string[]) => [...new Set(list)];
 
-const fileHandlers: Record<string, FileHandler> = {
-  png: async file => {
-    try {
-      return { uuids: parseImageUUIDs(await loadImageFromFile(file)) };
-    } catch (err) {
-      return { uuids: [], error: err instanceof Error ? err.message : "Image error" };
-    }
-  },
-  dat: async file => {
-    try {
-      const mapData = parseMapDataFromDat(await file.arrayBuffer());
-      return { uuids: [mapColorsToUuid(mapData.colors, mapData.locked)] };
-    } catch (err) {
-      return { uuids: [], error: err instanceof Error ? err.message : "DAT parse error" };
-    }
-  },
-  cache: async file => {
-    try {
-      const maps = extractMapsFromCache(await file.arrayBuffer());
-      if (!maps.length) return { uuids: [], error: "No map data found in cache file" };
-      return { uuids: maps.map(m => mapColorsToUuid(m.colors, m.locked)) };
-    } catch (err) {
-      return { uuids: [], error: err instanceof Error ? err.message : "Cache parse error" };
-    }
-  },
-  group: async file => {
-    const buffer = await file.arrayBuffer();
-    if (buffer.byteLength === 0) return { uuids: [], error: "File is empty" };
-    if (buffer.byteLength % 16 !== 0) {
-      return { uuids: [], error: `File length (${buffer.byteLength} bytes) is not divisible by 16 (UUID length)` };
-    }
-    return { uuids: parseUUIDs(buffer) };
-  },
-};
-
-async function processFile(file: File): Promise<ProcessResult> {
+async function processFile(file: File): Promise<string[]> {
   const ext = getFileExtension(file.name);
-  const handler = fileHandlers[ext];
-  return handler ? handler(file) : { uuids: [], error: `Unsupported file type: .${ext || "(none)"}` };
+  switch (ext) {
+    case "png": return parseImageUUIDs(await loadImageFromFile(file));
+    case "dat": {
+      const map = parseMapDataFromDat(await file.arrayBuffer());
+      return [mapColorsToUuid(map.colors, map.locked)];
+    }
+    case "cache": {
+      const maps = extractMapsFromCache(await file.arrayBuffer());
+      if (!maps.length) throw new Error("No map data found in cache file");
+      return maps.map(m => mapColorsToUuid(m.colors, m.locked));
+    }
+    case "group": {
+      const buffer = await file.arrayBuffer();
+      if (!buffer.byteLength) throw new Error("File is empty");
+      if (buffer.byteLength % 16) throw new Error(`File length (${buffer.byteLength} bytes) is not divisible by 16 (UUID length)`);
+      return parseUUIDs(buffer);
+    }
+    default: throw new Error(`Unsupported file type: .${ext || "(none)"}`);
+  }
 }
 
 export default function MapHasher() {
@@ -75,22 +50,24 @@ export default function MapHasher() {
     setIsEditing(false);
     setLoading(true);
     setStatusText(null);
-    const allUuids: string[] = [];
+    const allUuids = new Set<string>();
     const allErrors: string[] = [];
 
     for (const [i, file] of files.entries()) {
       setStatusText(`[${i + 1}/${files.length}] ${file.name}`);
       await nextFrame();
-      const result = await processFile(file);
-      if (result.error) allErrors.push(`${file.name}: ${result.error}`);
-      allUuids.push(...result.uuids);
+      try {
+        for (const uuid of await processFile(file)) allUuids.add(uuid);
+      } catch (err) {
+        allErrors.push(`${file.name}: ${err instanceof Error ? err.message : "Unknown error"}`);
+      }
     }
     setLoading(false);
     setStatusText(null);
 
     if (allErrors.length) setErrors(allErrors);
-    else if (!allUuids.length) setErrors(["No UUIDs found in the uploaded files."]);
-    setUuids(dedupeUuids(allUuids));
+    else if (!allUuids.size) setErrors(["No UUIDs found in the uploaded files."]);
+    setUuids([...allUuids]);
   }, []);
 
   const handleEdit = () => { setEditText(uuids.join("\n")); setIsEditing(true); };
