@@ -17,6 +17,7 @@ import net.evmodder.evmod.apis.MapColorUtils;
 import net.evmodder.evmod.apis.MapGroupUtils;
 import net.evmodder.evmod.apis.MapStateCacher;
 import net.evmodder.evmod.config.OptionInvisIframes;
+import net.evmodder.evmod.config.OptionMapStateCache;
 import net.evmodder.evmod.onTick.UpdateItemFrameContents;
 import net.evmodder.evmod.onTick.UpdateItemFrameContents.Highlight;
 import net.minecraft.client.Minecraft;
@@ -133,7 +134,7 @@ abstract class MixinItemFrameRenderer<T extends ItemFrame>{
 	public void getDisplayName_Mixin(T itemFrameEntity, CallbackInfoReturnable<Component> cir){
 		if(!Configs.Visuals.MAP_HIGHLIGHT_IFRAME.getBooleanValue()) return;  // Feature is disabled
 		final ItemStack stack = itemFrameEntity.getItem();
-		if(stack == null || stack.isEmpty());
+		if(stack.isEmpty()) return;
 		final MapItemSavedData state = MapItem.getSavedData(stack, itemFrameEntity.level());
 		if(state == null) return;
 		final Highlight hl = AccessorUpdateItemFrameContents.highlightedIFrames().get(itemFrameEntity.getId());
@@ -142,7 +143,7 @@ abstract class MixinItemFrameRenderer<T extends ItemFrame>{
 		final Component cachedName = AccessorUpdateItemFrameContents.displayNameCache().get(itemFrameEntity.getId());
 		if(cachedName != null){cir.setReturnValue(cachedName); return;}
 
-		if(Configs.Database.MAP_CACHE_BY_NAME.getBooleanValue() && stack.getCustomName() != null)
+		if(Configs.Database.MAP_CACHE_BY_NAME.getBooleanValue() && Configs.Database.MAP_CACHE.getOptionListValue() != OptionMapStateCache.OFF && stack.getCustomName() != null)
 			MapStateCacher.addMapStateByName(stack, state);
 
 		// The server sends hung maps' states, so a cached one here is censored.

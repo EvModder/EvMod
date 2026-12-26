@@ -83,7 +83,8 @@ public final class ServerJoinListener{
 				//joinedAt = System.currentTimeMillis();
 				loadedAt = 0;
 				waitingForJoinCommands = settings.enabled(Setting.CHAT_ACTIONS) && !Configs.Generic.SEND_ON_SERVER_JOIN.getStrings().isEmpty();
-				waitingForInventory = settings.enabled(Setting.MAP_CACHE) && Configs.Database.MAP_CACHE.getOptionListValue() != OptionMapStateCache.OFF;
+				waitingForInventory = settings.enabled(Setting.MAP_CACHE) && Configs.Database.MAP_CACHE.getOptionListValue() != OptionMapStateCache.OFF
+						&& (Configs.Database.MAP_CACHE_BY_ID.getBooleanValue() || Configs.Database.MAP_CACHE_BY_INV_POS.getBooleanValue());
 				if(waitingForInventory && !client.player.getInventory().isEmpty()) loadMapStateCaches(client);
 				if(!waitingForInventory && !waitingForJoinCommands) return;
 				final Timer timer = joinPollTimer = new Timer(/*isDaemon=*/true);

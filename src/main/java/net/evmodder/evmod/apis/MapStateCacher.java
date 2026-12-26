@@ -53,7 +53,7 @@ public class MapStateCacher{
 	private static HashMap<String, HashMap<String, MapStateSerializable>> byName;
 	private static HashMap<String, HashSet<String>> unusableNames;
 	private static HashMap<String, HashMap</*hash=*/UUID, List<MapStateSerializable>>> bySlot;
-	private static boolean namesCacheUpdated, idCacheUpdated;
+	private static final HashSet<String> dirtyNames = new HashSet<>(), dirtyIds = new HashSet<>();
 	private static final HashSet<String> unreadableFiles = new HashSet<>();  // Server/cache files that exist but did not load; never overwritten
 
 	private static final String DIR = "map_cache/";
@@ -381,7 +381,7 @@ public class MapStateCacher{
 			Configs.Database.MAP_CACHE_BY_ID.setBooleanValue(false);
 			return false;
 		}
-		idCacheUpdated = true;
+		dirtyIds.add(MiscUtils.getServerAddress());
 		return true;
 	}
 	public static final boolean loadMapStatesById(){
@@ -395,11 +395,10 @@ public class MapStateCacher{
 		return true;
 	}
 	public static final boolean saveMapStatesByIdToFile(){
-		if(!idCacheUpdated) return false;
 		assert Configs.Database.MAP_CACHE.getOptionListValue() == OptionMapStateCache.MEMORY_AND_DISK;
 		final String server = MiscUtils.getServerAddress();
-		boolean ret = saveCacheFile(server, BY_ID);  // All of the above checks are already handled by saveCacheFile()
-		if(!ret) return false;
+		if(!dirtyIds.contains(server) || !saveCacheFile(server, BY_ID)) return false;
+		dirtyIds.remove(server);
 		Main.LOGGER.info("MapStateCacher: type="+BY_ID+",stored="+getInMemCachePerServer(server, BY_ID).size());
 		return true;
 	}
@@ -437,7 +436,7 @@ public class MapStateCacher{
 			return false;
 		}
 		cache.put(name, mss);
-		namesCacheUpdated = true;
+		dirtyNames.add(server);
 		return true;
 	}
 	public static final boolean loadMapStateByName(ItemStack stack, ClientLevel world){
@@ -459,11 +458,10 @@ public class MapStateCacher{
 		return true;
 	}
 	public static final boolean saveMapStatesByNameToFile(){
-		if(!namesCacheUpdated) return false;
 		assert Configs.Database.MAP_CACHE.getOptionListValue() == OptionMapStateCache.MEMORY_AND_DISK;
 		final String server = MiscUtils.getServerAddress();
-		boolean ret = saveCacheFile(server, BY_NAME);
-		if(!ret) return false;
+		if(!dirtyNames.contains(server) || !saveCacheFile(server, BY_NAME)) return false;
+		dirtyNames.remove(server);
 		Main.LOGGER.info("MapStateCacher: type="+BY_NAME+",stored="+getInMemCachePerServer(server, BY_NAME).size());
 		return true;
 	}

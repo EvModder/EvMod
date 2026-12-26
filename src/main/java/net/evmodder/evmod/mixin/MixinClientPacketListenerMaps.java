@@ -5,6 +5,7 @@ import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.Main;
 import net.evmodder.evmod.apis.MapColorUtils;
 import net.evmodder.evmod.apis.MapStateCacher;
+import net.evmodder.evmod.config.OptionMapStateCache;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundMapItemDataPacket;
@@ -27,6 +28,7 @@ abstract class MixinClientPacketListenerMaps{
 				Main.LOGGER.warn("MixinClientPacketListener: fully transparent map state! id="+id);
 		MapGroupUtils.markMapAvailable(id);
 		assert !MapStateCacher.hasCacheMarker(state);
-		if(Configs.Database.MAP_CACHE_BY_ID.getBooleanValue()) MapStateCacher.addMapStateById(id, state);
+		if(Configs.Database.MAP_CACHE_BY_ID.getBooleanValue() && Configs.Database.MAP_CACHE.getOptionListValue() != OptionMapStateCache.OFF)
+			MapStateCacher.addMapStateById(id, state);
 	}
 }

@@ -35,8 +35,8 @@ public final class ServerQuitListener{
 		if(settings.enabled(Setting.MAP_CACHE)){
 			PlayerUnload.register(player -> {
 				MapGroupUtils.forgetCensoredMaps();
-				if(Configs.Database.MAP_CACHE.getOptionListValue() == OptionMapStateCache.OFF) return;
-				MapStateCacher.saveMapStatesByPos(player.getInventory().getNonEquipmentItems().stream(), MapStateCacher.BY_PLAYER_INV);
+				if(Configs.Database.MAP_CACHE_BY_INV_POS.getBooleanValue() && Configs.Database.MAP_CACHE.getOptionListValue() != OptionMapStateCache.OFF)
+					MapStateCacher.saveMapStatesByPos(player.getInventory().getNonEquipmentItems().stream(), MapStateCacher.BY_PLAYER_INV);
 				ContainerOpenCloseListener.echestCacheLoaded = false;  // TODO: ewww
 				ContainerOpenCloseListener.containerCachesLoaded.clear();  // TODO: ewww
 			});

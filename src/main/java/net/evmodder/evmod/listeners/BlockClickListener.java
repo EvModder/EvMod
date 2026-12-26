@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.util.UUID;
 import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.apis.MiscUtils;
+import net.evmodder.evmod.config.OptionMapStateCache;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
@@ -28,7 +29,7 @@ public final class BlockClickListener{
 		posData = ByteBuffer.allocate(13);
 		// TODO: add later phase, after ActionResult is determined to be PASS
 		UseBlockCallback.EVENT.register((Player _, Level world, InteractionHand _, BlockHitResult hitResult) -> {
-			if(Configs.Database.MAP_CACHE_BY_CONTAINER_POS.getBooleanValue()){
+			if(Configs.Database.MAP_CACHE_BY_CONTAINER_POS.getBooleanValue() && Configs.Database.MAP_CACHE.getOptionListValue() != OptionMapStateCache.OFF){
 //				lastClickedBlock = hitResult.getBlockPos();
 				lastClickedBlockHash = getIdForBlockPos(world, hitResult.getBlockPos());
 			}
