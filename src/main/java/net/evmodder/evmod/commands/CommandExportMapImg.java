@@ -10,6 +10,7 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -112,7 +114,7 @@ public final class CommandExportMapImg{
 	private final void drawBorder(final BufferedImage img){
 		final int border = 8;
 		final int BORDER_1 = Configs.Visuals.EXPORT_MAP_IMG_BORDER_COLOR1.getIntegerValue();
-		final int BORDER_2 = Configs.Visuals.EXPORT_MAP_IMG_BORDER_COLOR1.getIntegerValue();
+		final int BORDER_2 = Configs.Visuals.EXPORT_MAP_IMG_BORDER_COLOR2.getIntegerValue();
 		int MAGIC = 128-border;
 		int w = (img.getWidth()-border*2)/128;
 		int h = (img.getHeight()-border*2)/128;
@@ -144,13 +146,20 @@ public final class CommandExportMapImg{
 		return img;
 	}
 
+	private static void writePng(final BufferedImage img, final File file) throws IOException{
+		Files.createDirectories(file.toPath().getParent());
+		try(final OutputStream out = Files.newOutputStream(file.toPath())){
+			if(!ImageIO.write(img, "png", out)) throw new IOException("No PNG writer available");
+		}
+	}
+
 	private File lastImgFile;
 	//? if >=26.1 {
 	private final int genImgForMapsInInv(final FabricClientCommandSource source, final List<? extends ItemInstance> inventory, final String name, final int width,
 	//?} else {
 	/*private final int genImgForMapsInInv(final FabricClientCommandSource source, final List<? extends ItemStack> inventory, final String name, final int width,*/
 	//?}
-			final boolean combine){
+			final boolean combine) throws IOException{
 		final List<MapItemSavedData> unnestedMaps = inventory.stream().map(s -> MapItem.getSavedData(s.get(DataComponents.MAP_ID), source.getLevel())).filter(Objects::nonNull).toList();
 		List<MapItemSavedData> allMaps = InvUtils.getAllNestedItemViews(inventory.stream())
 				.map(s -> MapItem.getSavedData(s.get(DataComponents.MAP_ID), source.getLevel()))
@@ -161,13 +170,10 @@ public final class CommandExportMapImg{
 			final int w = combine && allMaps.size() > unnestedMaps.size() ? (int)Math.ceil(Math.sqrt(allMaps.size())) : Math.min(width, unnestedMaps.size());
 			final BufferedImage img = drawImgForMapStates(source, combine ? allMaps : unnestedMaps, w);
 
-			if(!new File(FileIO.DIR+MAP_EXPORT_DIR).exists()) new File(FileIO.DIR+MAP_EXPORT_DIR).mkdirs();
-			lastImgFile = new File(FileIO.DIR+MAP_EXPORT_DIR+name+".png");
-			try{ImageIO.write(img, "png", lastImgFile);}
-			catch(IOException e){e.printStackTrace();}
-
+			lastImgFile = new File(FileIO.DIR+MAP_EXPORT_DIR+name.replaceAll("[.\\\\/<>:\"|?*$]", "_")+".png");
+			writePng(img, lastImgFile);
 			if(combine || allMaps.size() == unnestedMaps.size()) return 1;
-			//else: handle sub-maps (TODO)
+			++numExports;
 		}
 		for(int i=0; i<inventory.size(); ++i){
 			final var stack = inventory.get(i);
@@ -191,9 +197,10 @@ public final class CommandExportMapImg{
 		return numExports;
 	}
 
-	private int atomic = 0;
+	private final AtomicInteger atomic = new AtomicInteger();
 	private int overwritten;
-	private final void buildMapImgFile(final FabricClientCommandSource source, final Map<Vec3i, ItemFrame> ifeLookup,
+	private boolean hasAsyncExports;
+	private final boolean buildMapImgFile(final FabricClientCommandSource source, final Map<Vec3i, ItemFrame> ifeLookup,
 			final ArrayList<Vec3i> mapWall, final int w, final int h, final String namePrefix){
 		final boolean BLOCK_BORDER = Configs.Visuals.EXPORT_MAP_IMG_BORDER.getBooleanValue();
 		final int border = BLOCK_BORDER ? 8 : 0;
@@ -207,15 +214,14 @@ public final class CommandExportMapImg{
 		final int originX = framesToOffset.stream().mapToInt(ItemFrame::getBlockX).min().orElse(0);
 		final int originY = framesToOffset.stream().mapToInt(ItemFrame::getBlockY).min().orElse(0);
 		final int originZ = framesToOffset.stream().mapToInt(ItemFrame::getBlockZ).min().orElse(0);
-//		boolean nonRectangularWarningShown = false;
+		boolean nonRectangularWarningShown = false;
 		for(int i=0; i<h; ++i) for(int j=0; j<w; ++j){
 			ItemFrame ife = ifeLookup.get(mapWall.get(i*w+j));
 			if(ife == null){
-//				if(!nonRectangularWarningShown){
+				if(!nonRectangularWarningShown){
 					source.sendError(Component.literal("Non-rectangular MapArt wall is not fully supported"));
-//					nonRectangularWarningShown = true;
-//				}
-//				return;
+					nonRectangularWarningShown = true;
+				}
 				continue;
 			}
 			final MapItemSavedData state = MapItem.getSavedData(ife.getItem(), source.getLevel());
@@ -243,17 +249,17 @@ public final class CommandExportMapImg{
 		if(128*w < UPSCALE_TO || 128*h < UPSCALE_TO){
 			int s = 2; while(128*w*s < UPSCALE_TO || 128*h*s < UPSCALE_TO) ++s;
 			source.sendFeedback(Component.literal("Upscaling img: x"+s));
-			BufferedImage upscaledImg = new BufferedImage(128*w*s+(BLOCK_BORDER?s*2:0), 128*h*s+(BLOCK_BORDER?s*2:0), img.getType());
+			BufferedImage upscaledImg = new BufferedImage(img.getWidth()*s, img.getHeight()*s, img.getType());
 			Graphics2D g2d = upscaledImg.createGraphics();
 			g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-			g2d.drawImage(img, 0, 0, 128*w*s, 128*h*s, null);
+			g2d.drawImage(img, 0, 0, upscaledImg.getWidth(), upscaledImg.getHeight(), null);
 			g2d.dispose();
 			img = upscaledImg;
 		}
 
 		final String imgName;
 		if(Configs.Visuals.EXPORT_MAP_IMG_ATOMIC_NAMING.getBooleanValue()){
-			imgName = namePrefix + ++atomic;
+			imgName = namePrefix + atomic.incrementAndGet();
 		}
 		else{
 			final ItemStack tlMapItemStack = ifeLookup.get(mapWall.stream().filter(ifeLookup::containsKey).findFirst().get()).getItem();
@@ -274,23 +280,26 @@ public final class CommandExportMapImg{
 			imgName = namePrefix + tempName.trim().replaceAll("[.\\\\/<>:\"|?*$]", "_");
 		}
 
-		//16755200
-		if(!new File(FileIO.DIR+MAP_EXPORT_DIR).exists()) new File(FileIO.DIR+MAP_EXPORT_DIR).mkdirs();
 		final File imgFile = new File(FileIO.DIR+MAP_EXPORT_DIR+imgName+".png");
-		if(imgFile.exists()) ++overwritten;
-		try{ImageIO.write(img, "png", imgFile);}
-		catch(IOException e){e.printStackTrace();}
+		final boolean exists = imgFile.exists();
+		try{writePng(img, imgFile);}
+		catch(IOException e){
+			Main.LOGGER.error("ExportMapImg: Failed to save mapwall", e);
+			source.sendError(Component.literal("Could not save "+imgFile.getName()));
+			return false;
+		}
+		if(exists && source.getClient().isSameThread()) ++overwritten;
 		if(tiles != null){
 			try{Files.writeString(new File(FileIO.DIR+MAP_EXPORT_DIR+imgName+".tsv").toPath(), tiles, StandardCharsets.UTF_8);}
 			catch(IOException e){Main.LOGGER.error("ExportMapImg: Failed to write the tile list for "+imgName, e);}
 		}
 
 		source.sendFeedback(Component.literal("Saved mapwall to ").withColor(16755200).append(fileLink(imgFile)));
+		return true;
 	}
 
 	private final String toString(final Pair<Integer, Integer> shape){return "shape_"+shape.a+"x"+shape.b+"_";}
 
-//	private boolean ongoingExport;
 	private final int genImgForMapsInItemFrames(final FabricClientCommandSource source, final List<ItemFrame> ifes, final Pair<Integer, Integer> shape,
 			final String namePrefix){
 		Direction facing = ifes.getFirst().getNearestViewDirection();
@@ -337,19 +346,17 @@ public final class CommandExportMapImg{
 					anyIfe |= ifeLookup.containsKey(ifePos);
 				}
 				if(anyIfe){
-					++numMapsSaved;
-					buildMapImgFile(source, ifeLookup, subMapWall, shape.a, shape.b, toString(shape));
+					if(buildMapImgFile(source, ifeLookup, subMapWall, shape.a, shape.b, toString(shape))) ++numMapsSaved;
 				}
 			}
 			return numMapsSaved;
 		}
 		if(w*h > 400){
 			source.sendFeedback(Component.literal("Large image detected, may take a moment..."));
-//			if(ongoingExport) return false;
-//			ongoingExport = true;
-			new Thread(() -> {buildMapImgFile(source, ifeLookup, mapWall, w, h, namePrefix);/* ongoingExport = false;*/}).start();
+			hasAsyncExports = true;
+			new Thread(() -> buildMapImgFile(source, ifeLookup, mapWall, w, h, namePrefix)).start();
 		}
-		else buildMapImgFile(source, ifeLookup, mapWall, w, h, namePrefix);
+		else if(!buildMapImgFile(source, ifeLookup, mapWall, w, h, namePrefix)) return 0;
 		return 1;
 	}
 	//private void getConnectedFramesRecur(final Map<XYZD, ?> ifeLookup, final XYZD xyzd, final HashSet<XYZD> connected){
@@ -388,9 +395,16 @@ public final class CommandExportMapImg{
 
 	private final int runCommandInInventory(final CommandContext<FabricClientCommandSource> ctx){
 		// TODO: use getShapeArgOrNull()
-		final int numSaved = genImgForMapsInInv(ctx.getSource(),
-				ctx.getSource().getPlayer().getInventory().getNonEquipmentItems(),
-				/*name=*/StringUtils.translate("container.inventory"), /*width=*/9, /*combine=*/false);
+		final int numSaved;
+		try{
+			numSaved = genImgForMapsInInv(ctx.getSource(), ctx.getSource().getPlayer().getInventory().getNonEquipmentItems(),
+					/*name=*/StringUtils.translate("container.inventory"), /*width=*/9, /*combine=*/false);
+		}
+		catch(IOException e){
+			Main.LOGGER.error("ExportMapImg: Failed to save inventory maps", e);
+			ctx.getSource().sendError(Component.literal("Could not save "+lastImgFile.getName()));
+			return -1;
+		}
 		if(numSaved == 1) ctx.getSource().sendFeedback(Component.literal("Saved map shulk img to ").withColor(16755200).append(fileLink(lastImgFile)));
 		else if(numSaved > 1) ctx.getSource().sendFeedback(Component.literal("Saved "+numSaved+" map shulk imgs to ").withColor(16755200)
 				.append(fileLink(new File(FileIO.DIR+MAP_EXPORT_DIR))));
@@ -417,7 +431,7 @@ public final class CommandExportMapImg{
 			// Try checking in inventory
 			final int cmdFeedbackStatus = runCommandInInventory(ctx);
 			if(cmdFeedbackStatus == 1) ctx.getSource().sendError(Component.literal("No mapwall in front of cursor, no inventory maps found."));
-			else ctx.getSource().sendFeedback(Component.literal("No mapwall in front of cursor, exporting inventory maps").withStyle(ChatFormatting.YELLOW));
+			else if(cmdFeedbackStatus == 0) ctx.getSource().sendFeedback(Component.literal("No mapwall in front of cursor, exporting inventory maps").withStyle(ChatFormatting.YELLOW));
 			return cmdFeedbackStatus;
 		}
 		// Fetch from iframe wall
@@ -445,6 +459,7 @@ public final class CommandExportMapImg{
 		Main.LOGGER.info("CmdImgExport: runCommandWithAllMapWalls() num mapwalls: "+mapWalls.size());
 		int numMapsSaved = 0;
 		overwritten = 0;
+		hasAsyncExports = false;
 		for(List<ItemFrame> mapWall : mapWalls.values()){
 //			Main.LOGGER.info("CmdImgExport: mapWall size A: "+mapWall.size());
 			final Map<Vec3i, ItemFrame> ifeLookup = mapWall.stream().collect(Collectors.toMap(
@@ -467,12 +482,14 @@ public final class CommandExportMapImg{
 				ifes.stream().map(ItemFrame::blockPosition).forEach(ifeLookup::remove);
 			}
 		}
+		if(hasAsyncExports) return 1;  // Individual exports report completion when the files are written.
 		numMapsSaved -= overwritten;
 		if(numMapsSaved > 5) ctx.getSource().sendFeedback(Component.literal(numMapsSaved+(overwritten>0?" new":"")+" images saved"));
 		if(overwritten > 0) ctx.getSource().sendFeedback(Component.literal(overwritten+" images overwritten"));
 		return 1;
 	}
 	private final int runCommandForAllNames(final CommandContext<FabricClientCommandSource> ctx){
+		hasAsyncExports = false;
 		final HashSet<String> seen = new HashSet<>();
 		final Map<MapWall, List<ItemFrame>> mapWalls = getItemFramesWithMaps(ctx.getSource().getPlayer()).stream()
 				.filter(ife -> ife.getItem().getCustomName() != null)  // Only consider named maps
@@ -529,7 +546,7 @@ public final class CommandExportMapImg{
 				ifes.stream().map(ItemFrame::blockPosition).forEach(ifeLookup::remove);
 			}
 		}
-		if(numMapsSaved > 5) ctx.getSource().sendFeedback(Component.literal(numMapsSaved+" images saved"));
+		if(!hasAsyncExports && numMapsSaved > 5) ctx.getSource().sendFeedback(Component.literal(numMapsSaved+" images saved"));
 		return 1;
 	}
 	private final int runCommandForMapName(final CommandContext<FabricClientCommandSource> ctx){
