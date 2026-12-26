@@ -44,19 +44,22 @@
 
 	// CONFIG GUI:
 	"evmod.gui.title": "Configuraciones de Év’s Mod - %s",
-	"evmod.gui.button.all": "All",
-	"evmod.gui.button.generic": "Genericos",
+	"evmod.gui.button.all": "Todo",
+	"evmod.gui.button.generic": "General",
 	"evmod.gui.button.visuals": "Visuales",
-	"evmod.gui.button.hotkeys": "teclas",
-	"evmod.gui.button.database": "Base de Datos",
+	"evmod.gui.button.hotkeys": "Teclas",
+	"evmod.gui.button.data": "Datos",
+	"evmod.gui.button.database": "Base de datos",
 
 	"evmod.gui.button.all.hover": ":O",
 	"evmod.gui.button.generic.hover": ":D",
 	"evmod.gui.button.visuals.hover": "o_o",
-	"evmod.gui.button.hotkeys.hover": ":3",
-	"evmod.gui.button.database.hover": ":]",
+	"evmod.gui.button.hotkeys.hover": ":]",
+	"evmod.gui.button.database.hover": ":3",
 
 	// CONFIG OPTION LABELS:
+	"evmod.gui.label.remoteDatabase": "Base de datos remota",
+	"evmod.gui.label.exportImage": "/exportmapimg",
 	"evmod.gui.label.bundleSelectionPriority.first": "First",
 	"evmod.gui.label.bundleSelectionPriority.last": "Last",
 	"evmod.gui.label.bundleSelectionPriority.fullest": "Fullest",
