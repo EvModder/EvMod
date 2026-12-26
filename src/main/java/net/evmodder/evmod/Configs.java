@@ -618,8 +618,8 @@ public final class Configs implements IConfigHandler{
 			try{LegacySettingsMigration.writeConfigs(CONFIG_FILE, root);}
 			catch(IOException e){Main.LOGGER.error("Configs.load(): Could not save migrated config settings.", e);}
 		}
-		final JsonElement curTab = root.get("guiTab");
-		if(curTab != null) guiTab = curTab.getAsInt();
+		final int tab = JsonUtils.getIntegerOrDefault(root, "guiTab", 0);
+		guiTab = tab >= 0 && tab < guiTabs.size() ? tab : 0;
 		final JsonElement scroll = root.get("serverListScroll");
 		if(scroll != null){
 			try{
