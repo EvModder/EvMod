@@ -65,12 +65,23 @@ public class MapStateCacher{
 			BY_CONTAINER = "containers";
 
 //	public static final byte CACHED_MARKER_SCALE = (byte)128;
-	private static final MapDecoration CACHED_MARKER_DECORATION
-		= new MapDecoration(MapDecorationTypes.BLUE_MARKER, /*x=*/(byte)-1, /*z=*/(byte)-1, /*rot=*/(byte)-1, Optional.empty());
-
-	public static final boolean hasCacheMarker(MapItemSavedData state){
+	private static MapDecoration cacheMarker(){
+		return new MapDecoration(MapDecorationTypes.BLUE_MARKER, /*x=*/(byte)-1, /*z=*/(byte)-1, /*rot=*/(byte)-1, Optional.empty());
+	}
+	// Visually identical, distinct by reference. A name match is only a preview, not evidence for a slot.
+	private static final MapDecoration CACHE_MARKER = cacheMarker(), NAME_MARKER = cacheMarker();
+	private static MapDecoration onlyDecoration(MapItemSavedData state){
 		Iterator<MapDecoration> iter = state.getDecorations().iterator();
-		return iter.hasNext() && iter.next() == CACHED_MARKER_DECORATION && !iter.hasNext();
+		if(!iter.hasNext()) return null;
+		final MapDecoration first = iter.next();
+		return iter.hasNext() ? null : first;
+	}
+	public static final boolean hasCacheMarker(MapItemSavedData state){
+		final MapDecoration marker = onlyDecoration(state);
+		return marker == CACHE_MARKER || marker == NAME_MARKER;
+	}
+	private static boolean needsSlotImage(MapItemSavedData state){
+		return state == null || onlyDecoration(state) == NAME_MARKER;
 	}
 	// Counts server states replacing cached ones. Highlight caches key on it: the image, and so every other key, usually stays the same
 	private static int cachedStatesReplaced;
@@ -87,7 +98,7 @@ public class MapStateCacher{
 						ms.dimension == null ? null : ms.dimension.identifier().toString(),
 						ms.locked ? ms.colors : ms.colors.clone());  // An unlocked map is redrawn in place; a cached image must not change
 		}
-		public final MapItemSavedData toMapState(){
+		public final MapItemSavedData toMapState(MapDecoration marker){
 			final ResourceKey<Level> dimension;
 			if(dimRegistry != null){
 				final Identifier registryId = Identifier.parse(dimRegistry), valueId = Identifier.parse(dimValue);
@@ -96,7 +107,7 @@ public class MapStateCacher{
 			else dimension = null;
 			final MapItemSavedData ms = MapItemSavedData.createForClient(scale, locked, dimension);
 			ms.colors = colors;
-			ms.addClientSideDecorations(List.of(CACHED_MARKER_DECORATION));
+			ms.addClientSideDecorations(List.of(marker));
 			return ms;
 		}
 
@@ -255,30 +266,22 @@ public class MapStateCacher{
 				.filter(s -> s.is(Items.FILLED_MAP))
 				.map(s -> MapItem.getSavedData(s.get(DataComponents.MAP_ID), client.level));
 		if(!Configs.Database.MAP_CACHE_UNLOCKED.getBooleanValue()) states = states.map(s -> s == null || s.locked ? s : null);
-		final List<MapStateSerializable> serialStates = states.map(MapStateSerializable::fromMapState).collect(Collectors.toCollection(ArrayList::new));
+		final List<MapStateSerializable> serialStates = states.map(s -> needsSlotImage(s) ? null : MapStateSerializable.fromMapState(s))
+				.collect(Collectors.toCollection(ArrayList::new));
 
 		final boolean deleteCache = serialStates.isEmpty() || serialStates.stream().allMatch(Objects::isNull);
 
 		// Load old cache values
 		final String server = MiscUtils.getServerAddress();
 		HashMap<UUID, List<MapStateSerializable>> bySlotPerServer = (HashMap<UUID, List<MapStateSerializable>>)getInMemCachePerServer(server, cache);
-		final List<MapStateSerializable> oldCache = (List<MapStateSerializable>)getInMemCacheSpecific(server, cache);
-		if(oldCache == null){
-			if(deleteCache) return false;  // Already deleted
-			if(bySlotPerServer == null){
-				if(bySlot == null) bySlot = new HashMap<>();
-				if(Configs.Database.MAP_CACHE.getOptionListValue() == OptionMapStateCache.MEMORY_AND_DISK){
-					bySlotPerServer = (HashMap<UUID, List<MapStateSerializable>>)createInMemCacheFromFile(server, cache);
-				}
-				else bySlot.put(slotKey(server, cache), bySlotPerServer=new HashMap<>());
+		if(bySlotPerServer == null){
+			if(deleteCache) return false;
+			if(bySlot == null) bySlot = new HashMap<>();
+			if(Configs.Database.MAP_CACHE.getOptionListValue() == OptionMapStateCache.MEMORY_AND_DISK){
+				bySlotPerServer = (HashMap<UUID, List<MapStateSerializable>>)createInMemCacheFromFile(server, cache);
 			}
+			else bySlot.put(slotKey(server, cache), bySlotPerServer=new HashMap<>());
 		}
-		else{
-			// Same layout: a map that has no image now (censored, or not restored yet) keeps the one cached for its slot.
-			if(oldCache.size() == serialStates.size()) IntStream.range(0, serialStates.size()).filter(i -> serialStates.get(i) == null).forEach(i -> serialStates.set(i, oldCache.get(i)));
-			if(oldCache.equals(serialStates)) return false;  // No cache update
-		}
-//		else if(keepOldCache(oldCache, mapStates)) return false; // No cache update needed
 		final UUID key;
 		switch(cache){
 			case BY_PLAYER_INV: key = getIdForPlayer(true); break;
@@ -286,8 +289,15 @@ public class MapStateCacher{
 			case BY_CONTAINER: key = BlockClickListener.lastClickedBlockHash; break;
 			default: throw new RuntimeException("MapStateCacher: Unknown cache type in saveMapStatesByPos()! "+cache);
 		}
+		final List<MapStateSerializable> oldCache = bySlotPerServer.get(key);
+		if(oldCache != null){
+			// Same layout: a map that has no image now (censored, or not restored yet) keeps the one cached for its slot.
+			if(oldCache.size() == serialStates.size()) IntStream.range(0, serialStates.size()).filter(i -> serialStates.get(i) == null).forEach(i -> serialStates.set(i, oldCache.get(i)));
+			if(oldCache.equals(serialStates)) return false;  // No cache update
+		}
+//		else if(keepOldCache(oldCache, mapStates)) return false; // No cache update needed
 		if(!deleteCache) bySlotPerServer.put(key, serialStates);
-		else if(bySlotPerServer != null) bySlotPerServer.remove(key);
+		else if(bySlotPerServer.remove(key) == null) return false;
 
 		if(Configs.Database.MAP_CACHE.getOptionListValue() == OptionMapStateCache.MEMORY_AND_DISK) saveCacheFileInBackground(server, cache);
 		Main.LOGGER.info("MapStateCacher: type="+cache+",stored="+serialStates.size());
@@ -335,7 +345,7 @@ public class MapStateCacher{
 	public static final boolean loadMapStatesByPos(List<ItemStack> items, String type){
 		List<ItemStack> mapItems = InvUtils.getAllNestedItems(items.stream()).filter(s -> s.getItem() == Items.FILLED_MAP).toList();
 		ClientLevel world = Minecraft.getInstance().level;
-		if(mapItems.stream().allMatch(s -> MapItem.getSavedData(s, world) != null)) return false;  // All states already loaded
+		if(mapItems.stream().noneMatch(s -> needsSlotImage(MapItem.getSavedData(s, world)))) return false;
 
 		@SuppressWarnings("unchecked")
 		List<MapStateSerializable> loadedCache = (List<MapStateSerializable>) commonCacheLoad(type);
@@ -351,9 +361,9 @@ public class MapStateCacher{
 			++statesCached;
 			MapId mapIdComponent = mapItems.get(i).get(DataComponents.MAP_ID);
 			assert mapIdComponent != null : "Unable to load from cache when even the mapId is missing!";
-			if(world.getMapData(mapIdComponent) != null) continue;  // Already loaded
+			if(!needsSlotImage(world.getMapData(mapIdComponent))) continue;
 //			world.putMapState(mapIdComponent, cachedMapStates.get(i));
-			world.overrideMapData(mapIdComponent, loadedCache.get(i).toMapState());
+			world.overrideMapData(mapIdComponent, loadedCache.get(i).toMapState(CACHE_MARKER));
 //			getMapRenderer().update(mapIdComponent, cachedMapStates.get(i), null);
 			++statesLoaded;
 		}
@@ -390,7 +400,7 @@ public class MapStateCacher{
 //		if(cache == null) return false; // created by commonCacheLoad
 
 		ClientLevel world = Minecraft.getInstance().level;
-		for(var e : cache.entrySet()) world.overrideMapData(new MapId(e.getKey()), e.getValue().toMapState());
+		for(var e : cache.entrySet()) world.overrideMapData(new MapId(e.getKey()), e.getValue().toMapState(CACHE_MARKER));
 		Main.LOGGER.info("MapStateCacher: type="+BY_ID+",loaded="+cache.size());
 		return true;
 	}
@@ -441,8 +451,9 @@ public class MapStateCacher{
 	}
 	public static final boolean loadMapStateByName(ItemStack stack, ClientLevel world){
 		assert stack != null && stack.getItem() == Items.FILLED_MAP;
-		assert world.getMapData(stack.get(DataComponents.MAP_ID)) == null;  // Already loaded
 		assert stack.getCustomName() != null;
+		final MapId id = stack.get(DataComponents.MAP_ID);
+		if(id == null || world.getMapData(id) != null) return false;
 
 		final String name = stack.getCustomName().getString();
 		final HashSet<String> unusable = unusableNames == null ? null : unusableNames.get(MiscUtils.getServerAddress());
@@ -454,7 +465,7 @@ public class MapStateCacher{
 		MapStateSerializable mss = cache.get(name);
 		if(mss == null) return false;
 
-		world.overrideMapData(stack.get(DataComponents.MAP_ID), mss.toMapState());
+		world.overrideMapData(id, mss.toMapState(NAME_MARKER));
 		return true;
 	}
 	public static final boolean saveMapStatesByNameToFile(){

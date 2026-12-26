@@ -58,11 +58,7 @@ public final class ContainerOpenCloseListener implements TickListener{
 		}
 		if(Configs.Database.MAP_CACHE_BY_NAME.getBooleanValue()) sh.getItems().stream()
 			.filter(s -> s.getItem() == Items.FILLED_MAP && s.getCustomName() != null)
-			.forEach(s -> {
-				MapItemSavedData state = MapItem.getSavedData(s, client.level);
-				if(state == null) MapStateCacher.loadMapStateByName(s, client.level);
-//				else MapStateCacher.addMapStateByName(s, state);
-			});
+			.forEach(s -> MapStateCacher.loadMapStateByName(s, client.level));
 	}
 
 	@Override public void onTickEnd(final Minecraft client){
