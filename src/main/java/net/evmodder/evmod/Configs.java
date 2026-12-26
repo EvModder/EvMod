@@ -54,8 +54,8 @@ public final class Configs implements IConfigHandler{
 //		public static final ConfigBoolean NEW_MAP_NOTIFIER_ITEM_ENTITY = new ConfigBoolean("itemEntityNewMapNotifier", false).apply(GENERIC_KEY);
 
 		public static final ConfigInteger MAX_IFRAME_TRACKING_DIST = new ConfigInteger("iFrameTrackingDist", /*default=*/128, 0, 10_000_000).apply(GENERIC_KEY);
-		public static double MAX_IFRAME_TRACKING_DIST_SQ;
-		static{MAX_IFRAME_TRACKING_DIST.setValueChangeCallback(d -> MAX_IFRAME_TRACKING_DIST_SQ=Math.pow(d.getIntegerValue(), 2));}
+		public static double MAX_IFRAME_TRACKING_DIST_SQ = (double)MAX_IFRAME_TRACKING_DIST.getIntegerValue()*MAX_IFRAME_TRACKING_DIST.getIntegerValue();
+		static{MAX_IFRAME_TRACKING_DIST.setValueChangeCallback(d -> MAX_IFRAME_TRACKING_DIST_SQ = (double)d.getIntegerValue()*d.getIntegerValue());}
 
 		public static final ConfigBooleanHotkeyed IFRAME_AUTO_PLACER = new ConfigBooleanHotkeyed("iFrameAutoPlacer", false, "").apply(GENERIC_KEY);
 		public static final ConfigBoolean IFRAME_AUTO_PLACER_MUST_CONNECT = new ConfigBoolean("iFrameAutoPlacerMustConnect", true).apply(GENERIC_KEY);

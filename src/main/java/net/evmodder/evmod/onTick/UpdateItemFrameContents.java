@@ -99,9 +99,10 @@ public final class UpdateItemFrameContents implements TickListener{
 				if(tracked){
 					anyMapGroupUpdate |= iFrameMapGroup.computeIfAbsent(colorsId, (UUID _) -> new HashSet<XYZD>()).add(xyzd);
 				}
+				else if(oldColorsIdForXYZD == null) anyMapGroupUpdate = true;  // New maps still need highlights and notifications beyond tracking range.
 //				if(oldColorsIdForXYZ == null) Main.LOGGER.info("IFHU: Added map at xyzd");
 			}
-			if(oldColorsIdForXYZD != null && !oldColorsIdForXYZD.equals(colorsId)){
+			if(oldColorsIdForXYZD != null && (!oldColorsIdForXYZD.equals(colorsId) || (last != null && last.tracked && !tracked))){
 //				Main.LOGGER.info("IFHU: "+(colorsId == null ? "Removed" : "Replaced")+" map at xyzd");
 				anyMapGroupUpdate = true;
 				final HashSet<XYZD> oldLocs = iFrameMapGroup.get(oldColorsIdForXYZD);
