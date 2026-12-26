@@ -3,16 +3,13 @@ package net.evmodder.evmod.apis;
 import java.net.InetAddress;
 import java.net.SocketAddress;
 import java.net.UnknownHostException;
-import java.nio.ByteBuffer;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.UUID;
-import net.evmodder.EvLib.util.PacketCodec;
 import net.evmodder.evmod.Main;
 import net.evmodder.evmod.apis.RemoteServerSender.ServerDescriptor;
 import net.evmodder.evmod.mixin.AccessorProjectile;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
@@ -118,23 +115,14 @@ public class MiscUtils{
 	}
 
 	// TODO: on db-side, create a function that can reverse uuid -> username
-	private static final UUID encodeAsUUID(final String str){
+	/*private static final UUID encodeAsUUID(final String str){
 		assert str.length() <= 16;
 		assert str.length() == str.getBytes().length;
 		final byte[] bytes = (str+" ".repeat(16-str.length())).getBytes();
 		assert bytes.length == 16;
 		final ByteBuffer bb = ByteBuffer.wrap(bytes);
 		return new UUID(bb.getLong(), bb.getLong());
-	}
-
-	public static final byte[] getEncodedPlayerIds(final Minecraft client){return getEncodedPlayerIds(client, client.getConnection());}
-	// The connection keeps its profile after a disconnect has cleared `client.player`.
-	public static final byte[] getEncodedPlayerIds(final Minecraft client, final ClientPacketListener connection){
-		final String sessionName = client.getUser().getName(), playerName = connection.getLocalGameProfile().name();
-		final UUID sessionUUID = client.getUser().getProfileId(), playerUUID = connection.getLocalGameProfile().id();
-		final UUID usableSessionUUID = sessionUUID != null ? sessionUUID : MiscUtils.encodeAsUUID(sessionName);
-		return sessionName.equals(playerName) ? PacketCodec.toByteArray(usableSessionUUID) : PacketCodec.toByteArray(usableSessionUUID, playerUUID);
-	}
+	}*/
 
 	public static final UUID getPearlUUID(final ThrownEnderpearl epearl){
 		//? if >=1.21.11 {

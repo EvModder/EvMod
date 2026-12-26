@@ -2,6 +2,7 @@ package net.evmodder.evmod.commands;
 
 import java.nio.ByteBuffer;
 import net.evmodder.EvLib.util.Command;
+import net.evmodder.EvLib.util.PacketCodec;
 import net.evmodder.EvLib.util.TextUtils_New;
 import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.apis.MiscUtils;
@@ -36,7 +37,8 @@ public class CommandTimeOnline{
 					}
 
 					if(Configs.Database.SHARE_JOIN_QUIT.getBooleanValue() && rms != null){
-						rms.sendBotMessage(Command.DB_PLAYER_FETCH_JOIN_TS, /*udp=*/true, 1000, MiscUtils.getEncodedPlayerIds(client), (msg)->{
+						final byte[] playerId = PacketCodec.toByteArray(client.getConnection().getLocalGameProfile().id());
+						rms.sendBotMessage(Command.DB_PLAYER_FETCH_JOIN_TS, /*udp=*/true, 1000, playerId, (msg)->{
 							if(msg != null && msg.length == Long.BYTES){
 								tellTimeOnline(ctx.getSource(), ByteBuffer.wrap(msg).getLong());
 								return;

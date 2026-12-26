@@ -3,12 +3,12 @@ package net.evmodder.evmod.listeners;
 import java.util.Timer;
 import java.util.TimerTask;
 import net.evmodder.EvLib.util.Command;
+import net.evmodder.EvLib.util.PacketCodec;
 import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.Setting;
 import net.evmodder.evmod.Main;
 import net.evmodder.evmod.Settings;
 import net.evmodder.evmod.apis.MapStateCacher;
-import net.evmodder.evmod.apis.MiscUtils;
 import net.evmodder.evmod.apis.RemoteServerSender;
 import net.evmodder.evmod.config.OptionMapStateCache;
 import net.evmodder.evmod.apis.PlayerUnload;
@@ -70,11 +70,11 @@ public final class ServerJoinListener{
 	public ServerJoinListener(final RemoteServerSender rms){
 		final Settings settings = Settings.get();
 		if(settings.enabled(Setting.CMD_TIMEONLINE)) ClientPlayConnectionEvents.JOIN.register((_, _, _) -> lastJoinTs = System.currentTimeMillis());
-		if(rms != null) ClientPlayConnectionEvents.JOIN.register((_, _, client) -> {
+		if(rms != null) ClientPlayConnectionEvents.JOIN.register((handler, _, _) -> {
 			rms.minecraftServerConnected();
 //			assert MiscUtils.getServerAddressHashCode(handler.getServerInfo()) == MiscUtils.getServerAddressHashCode();
 			if(Configs.Database.SHARE_JOIN_QUIT.getBooleanValue())
-				rms.sendBotMessage(Command.DB_PLAYER_STORE_JOIN_TS, /*udp=*/false, 5000, MiscUtils.getEncodedPlayerIds(client), /*recv=*/null);
+				rms.sendBotMessage(Command.DB_PLAYER_STORE_JOIN_TS, /*udp=*/false, 5000, PacketCodec.toByteArray(handler.getLocalGameProfile().id()), /*recv=*/null);
 		});
 		if(settings.any(Setting.MAP_CACHE, Setting.CHAT_ACTIONS)){
 			ClientPlayConnectionEvents.JOIN.register((_, _, client) -> {
