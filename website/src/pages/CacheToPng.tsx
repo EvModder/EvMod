@@ -70,7 +70,10 @@ export default function CacheToPng() {
             meta: { containerCount: 0 },
           };
         }
-        const containerKeys = parsed.containers.map(([key]) => key);
+        // BlockClickListener hashes positions into v3 UUIDs. Only online player UUIDs (v4) need lookups.
+        const containerKeys: DashedUuid[] = [];
+        if (file.name.toLowerCase() !== "containers.cache")
+          for (const [key] of parsed.containers) if (key[14] === "4") containerKeys.push(key);
         let playerNameByUuid = new Map<DashedUuid, string>();
         if (containerKeys.length) {
           setStatusText(`[${fileIndex + 1}/${fileCount}] ${file.name}: Checking ${containerKeys.length} holder UUID${containerKeys.length !== 1 ? "s" : ""}…`);

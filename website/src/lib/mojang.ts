@@ -104,6 +104,8 @@ const fetchProfileNameByUuid = async (uuid: DashedUuid): Promise<string | null> 
       // GH Pages is static-only; browser CORS for Mojang endpoints is unreliable.
       // Keep a single Ashcon lookup endpoint that is CORS-friendly for static sites.
       const resp = await fetch(`https://api.ashcon.app/mojang/v2/user/${uuid}`, {
+        referrerPolicy: "no-referrer",
+        credentials: "omit",
         signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
       });
       if (resp.ok && resp.status !== 204) {
