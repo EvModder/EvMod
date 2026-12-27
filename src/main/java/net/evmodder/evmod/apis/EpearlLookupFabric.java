@@ -237,6 +237,19 @@ public final class EpearlLookupFabric extends EpearlLookup{
 		}
 	}
 
+	/** Unlike a display label, an XZ fallback must not mask a pending UUID lookup when assigning a stack. */
+	public UUID ownerForAssignment(final ThrownEnderpearl pearl){
+		if(world != Minecraft.getInstance().level) switchWorld(Minecraft.getInstance().level);
+		final UUID owner = MiscUtils.getPearlUUID(pearl);
+		if(owner != null) return owner;
+		if(enableKeyUUID()){
+			final UUID byId = getOwnerFromDb(pearl, /*byUUID=*/true);
+			if(byId != UUID_404) return byId;
+		}
+		if(!enableKeyXZ()) return UUID_404;
+		return isMoving(pearl) ? UUID_LOADING : getOwnerFromDb(pearl, /*byUUID=*/false);
+	}
+
 	// Accessed by: CommandAssignPearl
 	public void assignPearlOwner(final ThrownEnderpearl epearl, final UUID owner){
 		setPearlUUID(epearl, owner);

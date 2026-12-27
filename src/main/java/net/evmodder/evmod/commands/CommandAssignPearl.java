@@ -1,17 +1,20 @@
 package net.evmodder.evmod.commands;
 
-import static net.evmodder.evmod.apis.MojangProfileLookupConstants.NAME_404;
-import static net.evmodder.evmod.apis.MojangProfileLookupConstants.NAME_U_404;
+import static net.evmodder.evmod.apis.MojangProfileLookupConstants.UUID_404;
+import static net.evmodder.evmod.apis.MojangProfileLookupConstants.UUID_LOADING;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import net.evmodder.evmod.apis.EpearlLookupFabric;
 import net.evmodder.evmod.apis.MiscUtils;
 import net.evmodder.evmod.apis.MojangProfileLookup;
-import net.evmodder.evmod.apis.MojangProfileLookupConstants;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -64,40 +67,65 @@ public class CommandAssignPearl{
 //		return 1;
 //	}
 
-	private final boolean isOverwritableName(String name){return name == null || name == NAME_404 || name == NAME_U_404;}
-
 	private final int assignPearl(CommandContext<FabricClientCommandSource> ctx){
 		if(epearlLookup.isDisabled()){
-			ctx.getSource().sendError(Component.literal("EpearlLookup is disbled (either key-by UUID or XZ must be on)"));
+			ctx.getSource().sendError(Component.literal("Enable pearl lookup by UUID or XZ first."));
 			return 1;
 		}
 		final Entity player = ctx.getSource().getPlayer();
 		final AABB box = player.getBoundingBox().inflate(8, 6, 8);
-		final List<ThrownEnderpearl> epearls = player.level().getEntities(EntityTypes.ENDER_PEARL, box, e->{
-			return MiscUtils.isLookingAt(e, player) && isOverwritableName(epearlLookup.getOwnerName(e));
-		});
+		final List<ThrownEnderpearl> epearls = player.level().getEntities(EntityTypes.ENDER_PEARL, box, e -> MiscUtils.isLookingAt(e, player));
 		if(epearls.isEmpty()){
-			ctx.getSource().sendError(Component.literal("Unable to detect target unassigned epearl"));
+			ctx.getSource().sendError(Component.literal("No matching pearl in sight."));
 			return 1;
 		}
-		if(epearls.size() > 1){
-			ctx.getSource().sendError(Component.literal("Warning: Command does not currently work with multiple (stacked) epearls"));
-		}
-		final ThrownEnderpearl epearl = epearls.getFirst();
 
 		final String name = ctx.getArgument("name", String.class);
 //		ctx.getSource().sendFeedback(Text.literal("Fetching UUID for name: "+name+"..."));
-		MojangProfileLookup.uuidLookup.get(name, uuid->Minecraft.getInstance().execute(()->{
-			if(uuid == MojangProfileLookupConstants.UUID_404){
-				ctx.getSource().sendError(Component.literal("Invalid player name"));
+		final Minecraft client = Minecraft.getInstance();
+		MojangProfileLookup.uuidLookup.get(name.toLowerCase(Locale.ROOT), uuid->client.execute(()->{
+			if(uuid == UUID_404){
+				ctx.getSource().sendError(Component.literal("Could not resolve player: "+name));
 				return;
 			}
-			if(epearl.isRemoved()){
-				ctx.getSource().sendError(Component.literal("Epearl disappeared while fetching player UUID!"));
+			if(epearlLookup.isDisabled() || player != client.player){
+				ctx.getSource().sendError(Component.literal("Pearl lookup or player changed. Try again."));
 				return;
 			}
-			epearlLookup.assignPearlOwner(epearl, uuid);
-			ctx.getSource().sendFeedback(Component.literal("Assigned owner for epearl: "+epearl.getStringUUID()+" <- "+name));
+			// Validate the entire stack before assigning any pearl. The sight cone can include another chamber.
+			final ThrownEnderpearl first = epearls.getFirst();
+			final List<ThrownEnderpearl> unassigned = new ArrayList<>();
+			double minY = first.getY(), maxY = minY;
+			for(final ThrownEnderpearl pearl : epearls){
+				if(pearl.isRemoved() || pearl.level() != client.level){
+					ctx.getSource().sendError(Component.literal("Pearl disappeared. Try again."));
+					return;
+				}
+				minY = Math.min(minY, pearl.getY());
+				maxY = Math.max(maxY, pearl.getY());
+				if(pearl.getBlockX() != first.getBlockX() || pearl.getBlockZ() != first.getBlockZ() || maxY-minY > 1){
+					ctx.getSource().sendError(Component.literal("Aim at just one pearl stack."));
+					return;
+				}
+				final UUID owner = epearlLookup.ownerForAssignment(pearl);
+				if(owner == UUID_404) unassigned.add(pearl);
+				else if(owner == UUID_LOADING){
+					ctx.getSource().sendError(Component.literal("Pearl lookup pending. Try again shortly."));
+					return;
+				}
+				else if(!uuid.equals(owner)){
+					ctx.getSource().sendError(Component.literal("Nothing assigned: another owner in sight."));
+					return;
+				}
+			}
+			if(unassigned.isEmpty()){
+				ctx.getSource().sendFeedback(Component.literal("Already assigned to "+name));
+				return;
+			}
+			unassigned.forEach(pearl -> epearlLookup.assignPearlOwner(pearl, uuid));
+			if(epearls.size() > 1) ctx.getSource().sendFeedback(Component.literal(
+					"Stack: assigned "+unassigned.size()+" of "+epearls.size()+" pearls to "+name).withStyle(ChatFormatting.YELLOW));
+			else ctx.getSource().sendFeedback(Component.literal("Assigned owner for epearl: "+first.getStringUUID()+" <- "+name));
 		}));
 		return 1;
 	}
