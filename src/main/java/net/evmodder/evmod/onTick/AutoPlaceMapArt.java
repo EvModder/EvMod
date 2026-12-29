@@ -678,7 +678,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 		finally{
 			if(updateLastIfe){
 				lastIfe = currIfe;
-				lastStack = currStack;
+				lastStack = currStack.copy();  // Placing the last item can empty the hand stack in place.
 				if(currPosStr != null) lastPosStr = currPosStr;
 			}
 		}
@@ -732,7 +732,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 		recentPlaceAttempts[attemptIdx] = ife.getId();
 		lastAttemptIdx = attemptIdx;
 
-		lastStackAuto = player.getMainHandItem();  // TODO: is .copy() necessary here?
+		lastStackAuto = player.getMainHandItem().copy();
 		lastIfeAuto = ife;
 
 		final Vec3 interactionPos = ife.position().add(0, 0.0625, 0);
