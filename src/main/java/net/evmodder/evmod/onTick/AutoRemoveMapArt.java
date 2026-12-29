@@ -7,6 +7,7 @@ import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.Main;
 import net.evmodder.evmod.Configs.Generic;
 import net.evmodder.evmod.apis.MapRelationUtils;
+import net.evmodder.evmod.apis.PlayerUnload;
 import net.evmodder.evmod.apis.TickListener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -30,6 +31,7 @@ public final class AutoRemoveMapArt/* extends MapLayoutFinder*/ implements TickL
 
 	public AutoRemoveMapArt(){
 		recentRemoveAttempts = new int[20];
+		PlayerUnload.register(_ -> {disableAndReset(); lastIfe = null; lastStack = null;});
 //		ClientTickEvents.END_CLIENT_TICK.register(client->{synchronized(dir){removeNearestMap(client);}});
 //		ClientTickEvents.END_CLIENT_TICK.register(this::removeNearestMap);
 		TickListener.register(this);

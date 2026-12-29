@@ -142,13 +142,13 @@ public final class UpdateItemFrameContents implements TickListener{
 	}
 
 	@Override public final void onTickStart(final Minecraft client){
-		if(client.level == null){lastLevel = null; return;}  // Don't keep the old level alive on the menu screen
 		if(client.level != lastLevel){  // New session or dimension: earlier hang locations and entity IDs no longer apply
 			lastLevel = client.level;
 			hangLocsReverse.clear(); iFrameMapGroup.clear();
 			highlightedIFrames.clear(); hasLabelCache.clear(); displayNameCache.clear();
 			scannedFrames.clear();
 		}
+		if(client.level == null) return;
 
 //		final boolean anyHangLocUpdate = client.world.getEntitiesByClass(ItemFrameEntity.class,
 //			client.player.getBoundingBox().expand(200, 200, 200), _0->true).stream().anyMatch(ife -> updateItemFrameEntity(client, ife));

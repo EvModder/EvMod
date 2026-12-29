@@ -23,6 +23,7 @@ import net.evmodder.evmod.apis.ClickUtils.ActionType;
 import net.evmodder.evmod.apis.ClickUtils.InvAction;
 import net.evmodder.evmod.apis.InvUtils;
 import net.evmodder.evmod.apis.MapRelationUtils.RelatedMapsData;
+import net.evmodder.evmod.apis.PlayerUnload;
 import net.evmodder.evmod.apis.TickListener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -80,6 +81,12 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 
 	public AutoPlaceMapArt(Function<ItemStack, ItemStack> moveNextMapToMainHand){
 		handRestockFallback = moveNextMapToMainHand;
+		PlayerUnload.register(_ -> {
+			disableAndReset();
+			// A single manual placement can leave a frame even before a layout is active.
+			lastIfe = lastIfeAuto = null;
+			world = null;
+		});
 
 		TickListener.register(this);
 	}

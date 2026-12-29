@@ -18,6 +18,7 @@ import net.evmodder.evmod.apis.ClickUtils;
 import net.evmodder.evmod.apis.ClickUtils.ActionType;
 import net.evmodder.evmod.apis.ClickUtils.InvAction;
 import net.evmodder.evmod.apis.MapStateCacher;
+import net.evmodder.evmod.apis.PlayerUnload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -43,6 +44,9 @@ public final class KeybindMapLoad{
 	// Map IDs mean other maps in the next session, so the set is dropped with its world.
 	private final HashSet<Integer> timedOutIds = new HashSet<>();
 	private Level timedOutWorld;
+	public KeybindMapLoad(){
+		PlayerUnload.register(_ -> {timedOutWorld = null; timedOutIds.clear();});
+	}
 	private boolean timedOut(Level world, MapId id){
 		if(world != timedOutWorld){timedOutWorld = world; timedOutIds.clear();}
 		return id != null && timedOutIds.contains(id.id());

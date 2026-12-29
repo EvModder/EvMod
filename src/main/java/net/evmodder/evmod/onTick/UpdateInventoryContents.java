@@ -90,6 +90,7 @@ public final class UpdateInventoryContents implements TickListener{
 	@Override public final void onTickStart(final Minecraft client){
 		final Player player = client.player;
 		if(player == null || player.level() == null || !player.isAlive()){
+			currentlyBeingPlacedTarget = null;
 			currentlyBeingPlacedIntoItemFrame = null;
 			return;
 		}
@@ -110,6 +111,7 @@ public final class UpdateInventoryContents implements TickListener{
 //				if(UpdateItemFrameHighlights.isInItemFrame(colorsId)){
 //					Main.LOGGER.info("UpdateInv.onTickStart: Map appeared in iFrame before disappearing from inv");
 //				}
+				currentlyBeingPlacedTarget = null;
 				currentlyBeingPlacedIntoItemFrame = null;
 			}
 		}
