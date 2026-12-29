@@ -6,7 +6,6 @@ import net.evmodder.evmod.Configs;
 import net.evmodder.evmod.Setting;
 import net.evmodder.evmod.Main;
 import net.evmodder.evmod.Settings;
-import net.evmodder.evmod.apis.MapGroupUtils;
 import net.evmodder.evmod.apis.MapStateCacher;
 import net.evmodder.evmod.apis.PlayerUnload;
 import net.evmodder.evmod.apis.RemoteServerSender;
@@ -35,7 +34,6 @@ public final class ServerQuitListener{
 		});
 		if(settings.enabled(Setting.MAP_CACHE)){
 			PlayerUnload.register(player -> {
-				MapGroupUtils.forgetCensoredMaps();
 				if(Configs.Database.MAP_CACHE_BY_INV_POS.getBooleanValue() && Configs.Database.MAP_CACHE.getOptionListValue() != OptionMapStateCache.OFF)
 					MapStateCacher.saveMapStatesByPos(player.getInventory().getNonEquipmentItems().stream(), MapStateCacher.BY_PLAYER_INV);
 				ContainerOpenCloseListener.echestCacheLoaded = false;  // TODO: ewww

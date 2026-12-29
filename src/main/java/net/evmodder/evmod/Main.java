@@ -20,7 +20,9 @@ import fi.dy.masa.malilib.registry.Registry;
 import fi.dy.masa.malilib.util.data.ModInfo;
 import net.evmodder.EvLib.util.FileIO;
 import net.evmodder.evmod.apis.EpearlLookupFabric;
+import net.evmodder.evmod.apis.MapGroupUtils;
 import net.evmodder.evmod.apis.MiscUtils;
+import net.evmodder.evmod.apis.PlayerUnload;
 import net.evmodder.evmod.apis.RemoteServerSender;
 import net.evmodder.evmod.apis.TickListener;
 import net.evmodder.evmod.apis.Tooltip;
@@ -141,6 +143,7 @@ public class Main{
 
 		if(settings.serverJoinListener) new ServerJoinListener(remoteSender);
 		if(settings.serverQuitListener) new ServerQuitListener(remoteSender);
+		if(settings.usesMapPackets()) PlayerUnload.register(_ -> MapGroupUtils.forgetSessionMaps());
 		if(settings.enabled(Setting.FIREWORK_BOOST)) new FireworkBoostListener();
 		if(settings.blockClickListener) new BlockClickListener();
 		final WhisperPlaySound whisperPlaySound = settings.enabled(Setting.WHISPER_SOUND) ? new WhisperPlaySound() : null;

@@ -1,10 +1,10 @@
 package net.evmodder.evmod.apis;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.evmodder.evmod.Configs;
@@ -24,14 +24,21 @@ public final class MapGroupUtils{
 	private static final HashSet<Integer> censoredMapIds = new HashSet<>();
 
 	// Accessed by: MixinClientPacketListenerSeenMaps
-	private static final HashMap<byte[], UUID> stateToIdCache = new HashMap<>(), unlockedStateToIdCache = new HashMap<>();
+	// Weak keys let the JVM reclaim unused 16 KiB map pixel arrays.
+	private static final WeakHashMap<byte[], UUID> stateToIdCache = new WeakHashMap<>(), unlockedStateToIdCache = new WeakHashMap<>();
 	// Accessed by: MixinClientPacketListenerMaps
 	@SuppressWarnings("unused") private static boolean markMapLoaded(int id){return loadedMapIds.add(id);}
 	public static final void markMapMissing(int id){nullMapIds.add(id);}
 	public static final void markMapAvailable(int id){nullMapIds.remove(id);}
 	// Accessed by: UpdateInventoryContents, UpdateItemFrameContents
 	public static final void markIfCensored(int id, MapItemSavedData state){if(MapStateCacher.hasCacheMarker(state)) censoredMapIds.add(id);}
-	public static final void forgetCensoredMaps(){censoredMapIds.clear();}  // Map IDs mean other maps in the next session
+	public static final void forgetSessionMaps(){
+		loadedMapIds.clear();
+		nullMapIds.clear();
+		censoredMapIds.clear();
+		stateToIdCache.clear();
+		unlockedStateToIdCache.clear();
+	}
 
 	// Accessed by: MixinClientPacketListenerSeenMaps
 	public static final UUID getCachedIdForMapStateOrNull(MapItemSavedData state){return (state.locked ? stateToIdCache : unlockedStateToIdCache).get(state.colors);}
