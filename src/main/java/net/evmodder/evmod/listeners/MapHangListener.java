@@ -237,18 +237,13 @@ public final class MapHangListener{
 		return checkComesAfterAnyOrder(posA, posB, regular2dData, /*infoLogs=*/false) != 0
 			|| checkComesAfterAnyOrder(posA, posB, rotated2dData, /*infoLogs=*/false) != 0;
 	}
-	private final String getPosStrFromName(String name, final RelatedMapsData data){
-		if(data.prefixLen() == -1) return name;
-		name = MapRelationUtils.removeByArtist(name);
-		return MapRelationUtils.simplifyPosStr(name.substring(data.prefixLen(), name.length()-data.suffixLen()));
-	}
 	private final int getNextSlotByNameUsingPosData2d(final List<ItemStack> slots, final RelatedMapsData data,
 			final String prevPosStr, final PosData2D posData2d, final boolean infoLogs){
 		assert !data.slots().isEmpty() : "getNextSlotByNameUsingPosData2d() must be called with non-empty slot list!";
 		int bestSlot = data.slots().getFirst(), bestConfidence=0;
 		//String bestName = prevName;
 		for(int i : data.slots()){
-			final String posStr = getPosStrFromName(getCustomNameOrNull(slots.get(i)), data);
+			final String posStr = data.posStr(getCustomNameOrNull(slots.get(i)));
 			//if(infoLogs) Main.LOGGER.info("MapRestock: checkComesAfter for name: "+name);
 			final int confidence = checkComesAfterAnyOrder(prevPosStr, posStr, posData2d, infoLogs);
 			if(Math.abs(confidence) > Math.abs(bestConfidence)/* || (confidence==bestConfidence && name.compareTo(bestName) < 0)*/){
@@ -267,7 +262,7 @@ public final class MapHangListener{
 		final RelatedMapsData copiedData = new RelatedMapsData(data.prefixLen(), data.suffixLen(), new ArrayList<>(data.slots()));
 		while(!copiedData.slots().isEmpty()){
 			final String prevName = getCustomNameOrNull(prevMap);
-			final String prevPosStr = getPosStrFromName(prevName, data);
+			final String prevPosStr = data.posStr(prevName);
 			final int i = getNextSlotByNameUsingPosData2d(slots, copiedData, prevPosStr, posData2d, /*infoLogs=*/false);
 			final int currSlot = Math.abs(i);
 			MapItemSavedData prevState = MapItem.getSavedData(prevMap, world);
@@ -305,7 +300,7 @@ public final class MapHangListener{
 		assert data.prefixLen() < prevName.length() && data.suffixLen() < prevName.length();
 
 		final String nameWoArtist = MapRelationUtils.removeByArtist(prevName);
-		final String prevPosStr = MapRelationUtils.simplifyPosStr(nameWoArtist.substring(data.prefixLen(), nameWoArtist.length()-data.suffixLen()));
+		final String prevPosStr = data.posStr(prevName);
 
 		PosData2D posData2d = posData2dForName.getOrDefault(prevName, POS_DATA_404);
 		if(posData2d == POS_DATA_404){
@@ -327,7 +322,7 @@ public final class MapHangListener{
 				Main.LOGGER.info("MapRestock: Detected 'X/SIZE' posStr format, treating map as 1d");
 			}
 			else{
-				final List<String> mapPosStrs = mapNames.stream().map(name -> getPosStrFromName(name, data)).toList();
+				final List<String> mapPosStrs = mapNames.stream().map(data::posStr).toList();
 				final PosData2D sidewaysPos2dData = getPosData2D(mapPosStrs, true);
 				final PosData2D regularPos2dData = getPosData2D(mapPosStrs, false);
 				final TrailLenAndScore sidewaysTrail = getTrailLengthAndScore(slots, data, prevMap, prevSlot, sidewaysPos2dData, world);
@@ -426,7 +421,7 @@ public final class MapHangListener{
 			final RelatedMapsData data = MapRelationUtils.getRelatedMapsByName(slots, name, prevCount, prevLocked, world);
 			if(data.slots().size() < 2 != prevWas1x1) continue;
 			if(bestScore < 4){bestScore = 4; bestSlot = i;}  // It's a named map with matching 1x1 status
-			final String posStr = getPosStrFromName(name, data);
+			final String posStr = data.posStr(name);
 			if(bestPosStr == null || posStr.compareTo(bestPosStr) < 0){bestPosStr = posStr; bestScore=5; bestSlot = i;}  // In a map group, possible starter
 		}
 		if(bestScore == 5) Main.LOGGER.info("MapRestock: findAny() found same count/locked/hasName/is1x1, potential TL map");

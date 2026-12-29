@@ -20,8 +20,6 @@ import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 public abstract class MapRelationUtils{
-	public record RelatedMapsData(int prefixLen, int suffixLen, List<Integer> slots){}
-
 	private static final String SMALL_CAPITALS = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ";  // a-z by index; Unicode has no small capital x
 	/** Name text as it is compared and parsed: compatibility characters (styled, fullwidth, circled or superscript
 	 * letters and digits) become their plain forms, the decimal digits of any script become ASCII, and small capitals
@@ -104,19 +102,20 @@ public abstract class MapRelationUtils{
 		return normalized == null ? pos : normalized.toString();
 	}
 
-	// Will only return [0-9A-Z ]+
+	private static final Pattern POS_SEPARATORS = Pattern.compile("[^-\\p{IsAlphabetic}\\p{IsDigit}]+");
+	private static final Pattern POS_DASH = Pattern.compile("(?<=[\\d\\p{L}])-(?=\\d)");
+	private static final Pattern ADJACENT_LETTERS = Pattern.compile("([^0-9 ])(?=[^0-9 ])");
 	public static final String simplifyPosStr(String pos){
 		pos = Normalizer.normalize(pos, Normalizer.Form.NFKD).toUpperCase();
 		pos = normalizeCornerGlyphs(pos);
-		pos = pos.replaceAll("[^-\\p{IsAlphabetic}\\p{IsDigit}]+", " ").trim().replaceAll("\\s+", " ");
+		pos = POS_SEPARATORS.matcher(pos).replaceAll(" ").trim();
 		pos = switch(pos){case "NW" -> "TL"; case "NE" -> "TR"; case "SW" -> "BL"; case "SE" -> "BR"; default -> pos;};
-		pos = pos.replaceAll("(?<=[\\d\\p{L}])-(?=\\d)", " ");  // e.g., "5-4" == "5,4" == "5 4", "A-4" == "A 4"
+		pos = POS_DASH.matcher(pos).replaceAll(" ");  // e.g., "5-4" == "5,4" == "5 4", "A-4" == "A 4"
 		pos = pos.replace("TOP", "T").replace("BOTTOM", "B").replace("LEFT", "L").replace("RIGHT", "R").replace("MIDDLE", "M");
 		pos = pos.replace("UP", "T").replace("DOWN", "B");
 		pos = pos.replace("FIRST", "0").replace("SECOND", "1").replace("ONE", "0").replace("TWO", "1");
 //		pos = pos.replaceAll("(?i)[^a-zA-Z0-9](?:by) [a-zA-Z0-9_]+[^a-zA-Z0-9 ]?$", "").trim(); // Author attribution
-		while(pos.matches(".*[^0-9 ][^0-9 ].*")) pos = pos.replaceAll("([^0-9 ])([^0-9 ])", "$1 $2");
-		return pos;
+		return ADJACENT_LETTERS.matcher(pos).replaceAll("$1 ");
 	}
 	public static final boolean isValidPosStr(String posStr){
 		return !posStr.isBlank() && posStr.split(" ").length <= 2;
@@ -181,6 +180,15 @@ public abstract class MapRelationUtils{
 		return memoized(namesWithoutArtist, name, n -> removeByArtistAsWritten(canonicalName(n)));
 	}
 
+	public record RelatedMapsData(int prefixLen, int suffixLen, List<Integer> slots){
+		public boolean fits(final String name){return prefixLen+suffixLen <= removeByArtist(name).length();}
+		public String posStr(final String name){
+			if(prefixLen == -1) return name;
+			final String plain = removeByArtist(name);
+			return prefixLen+suffixLen > plain.length() ? "" : simplifyPosStr(plain.substring(prefixLen, plain.length()-suffixLen));
+		}
+	}
+
 	public static final boolean isMapArtWithCount(final ItemStack stack, final int count){
 		return stack.getCount() == count && stack.getItem() == Items.FILLED_MAP;
 	}
@@ -243,7 +251,7 @@ public abstract class MapRelationUtils{
 //		Main.LOGGER.info("MapAdjUtil: getRelatedMapsByName() called, sourceName2="+sourceName2);
 
 		int prefixLen = -1, suffixLen = -1;
-		int minValidPrefixLen = -1, minValidSuffixLen = -1, minSuffixLenAtMinPrefix = -1;
+		int minValidPrefixLen = sourceName2.length(), minValidSuffixLen = sourceName2.length();
 //		for(int f=0; f<=(count==1 ? 36 : 9); ++f){
 //			final int i = (f+27)%37 + 9; // Hotbar+Offhand [36->45], then Inv [9->35]
 		Iterator<ItemStack> it = slots.iterator();
@@ -279,11 +287,8 @@ public abstract class MapRelationUtils{
 			if(validMatchingPosStrs){
 				if(keepFullNumberPrefix) while(a > 0 && name2.charAt(a-1) >= '0' && name2.charAt(a-1) <= '9') --a;
 				if(keepFullNumberSuffix) while(b > 0 && name2.charAt(name2.length()-b) >= '0' && name2.charAt(name2.length()-b) <= '9') --b;
-				if(minValidPrefixLen == -1 || a < minValidPrefixLen){
-					minValidPrefixLen = a; minSuffixLenAtMinPrefix = b;
-				}
-				else if(a == minValidPrefixLen) minSuffixLenAtMinPrefix = Math.min(minSuffixLenAtMinPrefix, b);
-				if(minValidSuffixLen == -1 || b < minValidSuffixLen) minValidSuffixLen = b;
+				minValidPrefixLen = Math.min(minValidPrefixLen, a);
+				minValidSuffixLen = Math.min(minValidSuffixLen, b);
 			}
 //			Main.LOGGER.info("slot: "+i+ ", posStr: "+posStr+", sourcePosStr: "+sourcePosStr+", bothValid: "+validMatchingPosStrs);
 			if(prefixLen == -1 && suffixLen == -1){  // Prefix/suffix not yet determined
@@ -293,25 +298,10 @@ public abstract class MapRelationUtils{
 				continue;
 			}
 			if(validMatchingPosStrs){
-				if(keepFullNumberPrefix){
-					if(a < prefixLen){
-						Main.LOGGER.info("MapAdjUtil: decreasing prefix len from "+prefixLen+" to "+a+" to capture full number for name: "+name2);
-						prefixLen=a;
-					}
-				}
-				if(keepFullNumberSuffix){
-					if(b < suffixLen){
-						Main.LOGGER.info("MapAdjUtil: decreasing suffix len from "+suffixLen+" to "+b+" to capture full number for name: "+name2);
-						suffixLen=b;
-					}
-				}
-				final boolean oldContainsNew = prefixLen >= a && suffixLen >= b && (prefixLen > a || suffixLen > b);
-				//final boolean newContainsOld = a >= prefixLen && b >= suffixLen;
-				if(oldContainsNew){
-					Main.LOGGER.info("MapAdjUtil: decreasing prefix/suffix from "+prefixLen+"/"+suffixLen+" to "+a+"/"+b
-							+" ("+name2.substring(a, name2.length()-b)+") for name: "+name2);
-					prefixLen = a; suffixLen = b;  // Expand posStr
-				}
+				// Expand both ends for a containing position, otherwise only to keep a number intact.
+				final boolean containsOld = a <= prefixLen && b <= suffixLen;
+				if(containsOld || keepFullNumberPrefix) prefixLen = Math.min(prefixLen, a);
+				if(containsOld || keepFullNumberSuffix) suffixLen = Math.min(suffixLen, b);
 			}
 			if(a+b > prefixLen+suffixLen && !isValidPosStr(simplifyPosStr(name2.substring(Math.min(a, prefixLen), name2.length()-Math.min(b, suffixLen))))){
 				Main.LOGGER.info("MapAdjUtil: increasing prefix/suffix from "+prefixLen+"/"+suffixLen+" to "+a+"/"+b
@@ -329,9 +319,8 @@ public abstract class MapRelationUtils{
 		final int expandedPrefixLen = Math.min(prefixLen, minValidPrefixLen);
 		final int expandedSuffixLen = Math.min(suffixLen, minValidSuffixLen);
 		final int sameNameSlotCount = relatedMapSlots.size();
-		// NOTE: >= (not >), since on a full 2D grid the diagonal pairs supply both the min prefix and the min suffix,
-		// which would otherwise collapse these two to the same value and skip the expansion entirely.
-		if(minSuffixLenAtMinPrefix >= minValidSuffixLen && (expandedPrefixLen != prefixLen || expandedSuffixLen != suffixLen)
+		// On a 2D grid, a single diagonal pair can supply both minima.
+		if((expandedPrefixLen != prefixLen || expandedSuffixLen != suffixLen)
 				&& isValidPosStr(simplifyPosStr(sourceName2.substring(expandedPrefixLen, sourceName2.length()-expandedSuffixLen)))){
 			if(getRelatedMapSlotsForBounds(slots, sourceName2, expandedPrefixLen, expandedSuffixLen, prefixLen, suffixLen,
 					count, locked, world, relatedMapSlots, /*rejectInvalidPos=*/true, /*warnOnMismatch=*/false) != null){

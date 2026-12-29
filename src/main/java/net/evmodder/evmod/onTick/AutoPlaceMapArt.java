@@ -198,19 +198,14 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 		}
 	}
 
-	private final String getPosStrFromName(final String name, final RelatedMapsData data){
-		final String nameWoArtist = MapRelationUtils.removeByArtist(name);
-		if(data.prefixLen() == -1) return name;
-		return MapRelationUtils.simplifyPosStr(nameWoArtist.substring(data.prefixLen(), nameWoArtist.length()-data.suffixLen()));
-	}
-	private final String getPosStrFromName(final String name){return getPosStrFromName(name, currentData);}
-	private final String getPosStrFromItem(final ItemStack stack){return getPosStrFromName(stack.getHoverName().getString());}
+	private final String getPosStrFromItem(final ItemStack stack){return currentData.posStr(stack.getHoverName().getString());}
 
 	private final boolean isPartOfCurrentAutoPlace(final ItemStack stack){
 		final int hashCode = ItemStack.hashItemAndComponents(stack);
 		if(stacksHashesForCurrentData.contains(hashCode)) return true;
 		final RelatedMapsData data = MapRelationUtils.getRelatedMapsByName0(List.of(lastStack, stack), world);
 		if(data.slots().size() != 2 || data.prefixLen() == -1) return false;  // Not part of the map being autoplaced
+		if(currentData != null && !currentData.fits(stack.getHoverName().getString())) return false;
 		Main.LOGGER.info("AutoPlaceMapArt: Added map itemstack to currentData, name="+stack.getHoverName().getString());
 		stacksHashesForCurrentData.add(hashCode);
 		return true;
@@ -334,7 +329,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 		if(data.prefixLen() == -1) return false;
 		final HashSet<String> posStrs = new HashSet<>();
 		for(final int slot : data.slots()){
-			final String posStr = getPosStrFromName(mapItems.get(slot).getHoverName().getString(), data);
+			final String posStr = data.posStr(mapItems.get(slot).getHoverName().getString());
 			if(!posStr.matches("[TMB] [LMR]")) return false;
 			posStrs.add(posStr);
 		}
@@ -342,7 +337,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 		final boolean hasM2 = posStrs.stream().anyMatch(pos -> pos.charAt(2) == 'M');
 		if(posStrs.size() != (hasM1 ? 3 : 2)*(hasM2 ? 3 : 2)) return false;
 
-		dir = ifeDir; world = ife.level(); lastPosStr = getPosStrFromName(stack.getHoverName().getString(), data);
+		dir = ifeDir; world = ife.level(); lastPosStr = data.posStr(stack.getHoverName().getString());
 		currentData = data; allMapItems.addAll(mapItems);
 		switch(dir){
 			case UP    -> {axisMatch = false; varAxis1Neg = false; varAxis2Neg = false;}
@@ -400,7 +395,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 			Main.LOGGER.info("AutoPlaceMapArt: currIfe and lastIfe are not related");
 			disableAndReset(); return false;
 		}
-		if(data.prefixLen() == -1){
+		if(data.prefixLen() == -1 || (currentData != null && !currentData.fits(currName))){
 			Main.LOGGER.info("AutoPlaceMapArt: unable to predict placement for map names lacking pos data");
 			disableAndReset(); return false;
 		}
@@ -435,7 +430,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 				Main.LOGGER.info("AutoPlaceMapArt: Detected 'X/SIZE' posStr format, SIZE="+ofSize);
 			}
 		}
-		currPosStr = getPosStrFromName(currName);
+		currPosStr = currentData.posStr(currName);
 		if(fetchData || lastPosStr == null) lastPosStr = getPosStrFromItem(lastStack);
 		if(fetchData && ofSize == null && posStrIs1D(currPosStr)){
 			if(!posStrIs1D(lastPosStr)){
@@ -688,7 +683,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 	public final BlockPos getPlacement(ItemStack stack){
 		synchronized(stacksHashesForCurrentData){
 			if(!isPartOfCurrentAutoPlace(stack)) return null;
-			final Pos2DPair pos2dPair = getRelativePosPair(getPosStrFromName(stack.getHoverName().getString()), lastPosStr);
+			final Pos2DPair pos2dPair = getRelativePosPair(getPosStrFromItem(stack), lastPosStr);
 			if(pos2dPair == null) return null;
 			final int axisOffset1, axisOffset2;
 			if(axisMatch == null){
