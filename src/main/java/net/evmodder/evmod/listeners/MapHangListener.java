@@ -179,6 +179,7 @@ public final class MapHangListener{
 				if(infoLogs) Main.LOGGER.info("MapRestock: confidence=0. mismatched-2D");
 				return null;
 			}
+			if(cutA >= posA.length() || cutB >= posB.length()) return null;  // e.g. A1 vs A
 		}
 		//Main.LOGGER.info("MapRestock: 2D pos not yet fully supported. A:"+posA+", B:"+posB);
 		final String posA1 = posA.substring(0, cutA), posA2 = posA.substring(cutA+cutSpaceA);

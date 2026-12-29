@@ -50,7 +50,9 @@ import net.evmodder.evmod.apis.MapRelationUtils;
 
 public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickListener{
 	private final int MANUAL_CLICK_WAIT_TIMEOUT = 60;
-	private final Pattern pOfSize = Pattern.compile("^\\s*(?:of|/)\\s*(0*[1-9]\\d*).*$");
+	// Limit numeric parts of map names to nine significant digits so they fit in an int.
+	private static final String MAP_NUMBER = "[1-9]\\d{0,8}";
+	private final Pattern pOfSize = Pattern.compile("^\\s*(?:of|/)\\s*0*([1-9]\\d*).*$");
 
 	private Direction dir;
 	private Level world;
@@ -124,7 +126,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 			default: throw new IllegalArgumentException();
 		}
 	}
-	private final boolean posStrIs1D(final String posStr){return posStr.matches("[1-9][0-9]*|[A-Z]");}
+	private final boolean posStrIs1D(final String posStr){return posStr.matches(MAP_NUMBER+"|[A-Z]");}
 	private final Pos2DPair getRelativePosPair(final String posA, final String posB){
 		if(ofSize != null){
 //			assert ofSize != null;
@@ -173,7 +175,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 
 		final String posA1 = posA.substring(0, cutA), posA2 = posA.substring(cutA+cutSpaceA);
 		final String posB1 = posB.substring(0, cutB), posB2 = posB.substring(cutB+cutSpaceB);
-		if(Stream.of(posA1, posA2, posB1, posB2).anyMatch(p -> !p.matches("[A-Z]+|-?[0-9]+"))) return null;  // TODO: this should be safe to remove, eventually
+		if(Stream.of(posA1, posA2, posB1, posB2).anyMatch(p -> !p.matches("[A-Z]+|-?0*\\d{1,9}"))) return null;
 
 //		Main.LOGGER.info("posA:"+posA+",posB:"+posB+",posA1:"+posA1+",posA2:"+posA2+",posB1:"+posB1+",posB2:"+posB2);
 		return new Pos2DPair(intFromPos(posA1), intFromPos(posA2), intFromPos(posB1), intFromPos(posB2));
@@ -245,8 +247,9 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 		};
 	}
 	private final boolean checkPosMatch1D(final ItemFrame ife, final int pos){
-		return ife != null && isPartOfCurrentAutoPlace(ife.getItem())
-				&& Integer.parseInt(getPosStrFromItem(ife.getItem())) == pos;
+		if(ife == null || !isPartOfCurrentAutoPlace(ife.getItem())) return false;
+		final String position = getPosStrFromItem(ife.getItem());
+		return position.matches("0*\\d{1,9}") && Integer.parseInt(position) == pos;
 	}
 
 	// Returns true if able to determine row width
@@ -427,6 +430,7 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 			final String suffixStr = nameWoArtist.substring(nameWoArtist.length()-currentData.suffixLen());
 			Matcher m = pOfSize.matcher(suffixStr);
 			if(posStrIs1D(getPosStrFromItem(currStack)) && m.find()){
+				if(m.group(1).length() > 9){disableAndReset(); return false;}
 				ofSize = Integer.parseInt(m.group(1));
 				Main.LOGGER.info("AutoPlaceMapArt: Detected 'X/SIZE' posStr format, SIZE="+ofSize);
 			}
@@ -448,8 +452,8 @@ public final class AutoPlaceMapArt/* extends MapLayoutFinder*/ implements TickLi
 		}
 //		Main.LOGGER.info("AutoPlaceMapArt: currPosStr="+currPosStr+", lastPosStr="+lastPosStr);
 		if(ofSize != null && rowWidth == null){
-			if(!currPosStr.matches("-?\\d+")){
-				Main.LOGGER.warn("AutoPlaceMapArt: Invalid 1d X/SIZE posStr! currPosStr="+currPosStr+",name="+currName);
+			if(!currPosStr.matches("0*"+MAP_NUMBER) || !lastPosStr.matches("0*"+MAP_NUMBER)){
+				Main.LOGGER.warn("AutoPlaceMapArt: Invalid 1d X/SIZE positions: "+lastPosStr+", "+currPosStr);
 				disableAndReset(); return false;
 			}
 			if(Math.abs(ifeOffset1) > ofSize || Math.abs(ifeOffset2) > ofSize){
