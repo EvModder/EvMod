@@ -54,7 +54,7 @@ data.epearl_owners: false                 # Required by pearl commands and whisp
 data.ignorelist_sync: false               # Save /ignore changes and filter borrowed lists; remote sharing/fetching is optional
 data.map_history: true                    # Save hashes of seen maparts per server; optional remote sharing of map images
 data.ipc.player_pos: false                # Purely local communication channel for running game instances
-data.remote_db: false                     # Link to a remote database; data sharing is off by default (read only)
+data.remote_db: false                     # Link to a remote database; data sharing is off by default (read only), except mapart
 
 #----- Player / Misc
 player.pull_pearls_on_request: false      # Whisper activation requires data.epearl_owners; external-trigger hotkey does not

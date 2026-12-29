@@ -184,6 +184,7 @@ final class LegacySettingsMigration{
 			if(root.has(section) && !root.get(section).isJsonObject()) return false;
 		}
 		boolean changed = renameOption(root, "Database", "saveSeenMapart", "saveSeenMapArt");
+		changed |= renameOption(root, "Database", "saveSeenMapArt", "saveSeenMapHashes");
 		changed |= renameOption(root, "Generic", "mapArtPlacerReach", "mapArtAutoPlaceReach");
 		final JsonElement existing = root.get("Generic");
 		if(existing != null && existing.isJsonObject()){

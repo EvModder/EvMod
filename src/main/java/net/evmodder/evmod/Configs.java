@@ -497,7 +497,7 @@ public final class Configs implements IConfigHandler{
 		public static final ConfigBoolean MAP_CACHE_BY_CONTAINER_POS = new ConfigBoolean("mapStateCacheByContainerPos", false).apply(DATABASE_KEY);
 		public static final ConfigBoolean MAP_LOAD_CACHED = new ConfigBoolean("mapLoadCached", true).apply(DATABASE_KEY);
 
-		public static final ConfigBoolean SAVE_MAPART = new ConfigBoolean("saveSeenMapArt", !MAPART_ONLY_DEFAULTS).apply(DATABASE_KEY);
+		public static final ConfigBoolean SAVE_MAPART = new ConfigBoolean("saveSeenMapHashes", true).apply(DATABASE_KEY);
 		public static final ConfigBoolean EPEARL_OWNERS_BY_UUID = new ConfigBoolean("saveEpearlOwnersByUUID", !MAPART_ONLY_DEFAULTS).apply(DATABASE_KEY);
 		public static final ConfigBoolean EPEARL_OWNERS_BY_XZ = new ConfigBoolean("saveEpearlOwnersByXZ", false).apply(DATABASE_KEY);
 		public static final ConfigBoolean SAVE_IGNORES = new ConfigBoolean("saveIgnoreList", !MAPART_ONLY_DEFAULTS).apply(DATABASE_KEY);
@@ -513,7 +513,7 @@ public final class Configs implements IConfigHandler{
 		public static final ConfigInteger CLIENT_ID = new ConfigInteger("clientId", InitUtils.DUMMY_CLIENT_ID, 0, Integer.MAX_VALUE).apply(DATABASE_KEY);
 		public static final ConfigString CLIENT_KEY = new ConfigString("clientKey", "").apply(DATABASE_KEY);
 		public static final ConfigString ADDRESS = new ConfigString("address", "").apply(DATABASE_KEY);
-		public static final ConfigBoolean SHARE_MAPART = new ConfigBoolean("shareSeenMapArt", false).apply(DATABASE_KEY);
+		public static final ConfigBoolean SHARE_MAPART = new ConfigBoolean("shareSeenMapArt", true).apply(DATABASE_KEY);
 		public static final ConfigBoolean SHARE_EPEARL_OWNERS = new ConfigBoolean("shareEpearlOwners", false).apply(DATABASE_KEY);
 		public static final ConfigBoolean SHARE_IGNORES = new ConfigBoolean("shareIgnoreList", false).apply(DATABASE_KEY);
 		// Note: I decided to disable this by default, and hide it, because running a single proxy/bot is much better suited for collecting this data
